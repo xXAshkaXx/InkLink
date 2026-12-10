@@ -416,6 +416,7 @@ namespace InkLink
                 _mat.SetFloat("_MidSide", !l.stopAtCentre ? 0f : bn.StartsWith("Left") ? -1f : bn.StartsWith("Right") ? 1f : 0f);
                 _mat.SetFloat("_FlipX", l.mirror ? 1 : 0);
                 _mat.SetFloat("_Opacity", l.opacity);
+                _mat.SetFloat("_Brightness", l.brightness);
                 _mat.SetColor("_Tint", l.tint);
                 DrawUV(_ink, 0, null);
             }

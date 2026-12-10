@@ -138,6 +138,7 @@ namespace InkLink
                 m.SetTexture("_Decal", l.image);
                 m.SetColor("_Tint", l.tint);
                 m.SetFloat("_Opacity", l.opacity);
+                m.SetFloat("_Brightness", l.brightness);
                 m.SetFloat("_FlipX", l.mirror ? 1 : 0);
                 m.SetTexture("_SkinTex", baseTex);
                 m.SetColor("_SkinColor", skinCol);

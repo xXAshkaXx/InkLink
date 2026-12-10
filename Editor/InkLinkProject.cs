@@ -43,6 +43,8 @@ namespace InkLink
         public bool mirror = false;
         [Range(0f, 1f)] public float opacity = 1f;
         public Color tint = Color.white;
+        [Tooltip("Makes the tattoo lighter or darker. 1 = as in the image.")]
+        [Range(0.2f, 3f)] public float brightness = 1f;
 
         [Tooltip("Only paint skin that moves with this body part (and its neighbours). Stops a leg tattoo leaking onto the other leg or the hands.")]
         public bool limitToBodyPart = true;

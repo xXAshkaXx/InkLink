@@ -37,6 +37,7 @@ Shader "Hidden/InkLink/Bake"
     float  _MidSide;     // +1 = right limb, -1 = left limb, 0 = centre body part (no clipping)
     float  _FlipX;
     float  _Opacity;
+    float  _Brightness;
     float4 _Tint;
 
     struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float4 color : COLOR; float4 uv2 : TEXCOORD1; };
@@ -75,6 +76,7 @@ Shader "Hidden/InkLink/Bake"
         if (_FlipX > 0.5) { uv.x = 1 - uv.x; dx.x = -dx.x; dy.x = -dy.x; }
         if (any(uv < 0) || any(uv > 1)) return 0;
         float4 col = tex2Dgrad(_Decal, uv, dx, dy) * _Tint;
+        col.rgb *= _Brightness;
         col.a *= _Opacity;
         return float4(col.rgb * col.a, col.a);
     }
