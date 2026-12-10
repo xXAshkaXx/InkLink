@@ -290,6 +290,7 @@ namespace InkLink
                 Prop(el, "limitToBodyPart", "Only this body part");
                 using (new EditorGUI.DisabledScope(!el.FindPropertyRelative("limitToBodyPart").boolValue))
                     Prop(el, "spread", "Spread to nearby parts");
+                Prop(el, "stopAtCentre", "Stop at body centre");
             }
         }
 
@@ -363,6 +364,7 @@ namespace InkLink
             l.FindPropertyRelative("tint").colorValue = d.tint;
             l.FindPropertyRelative("limitToBodyPart").boolValue = d.limitToBodyPart;
             l.FindPropertyRelative("spread").intValue = d.spread;
+            l.FindPropertyRelative("stopAtCentre").boolValue = d.stopAtCentre;
         }
 
         // ---------------------------------------------------------------- logic

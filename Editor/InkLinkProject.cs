@@ -47,6 +47,8 @@ namespace InkLink
         [Tooltip("How far a big tattoo may spread onto nearby body parts: 0 = only this part, 1 = the next part (e.g. knee/thigh for a shin), " +
                  "2 = two parts away (up to the hip), 3 = three. Never crosses to the other arm/leg.")]
         [Range(0, 3)] public int spread = 1;
+        [Tooltip("Left/right arm or leg tattoos stop at the body's centre line (e.g. between the legs). Off = the tattoo flows naturally, but can creep a little onto the other side in the crotch/armpit area.")]
+        public bool stopAtCentre = false;
 
         public float WidthMeters => widthCm / 100f * scale;
 
