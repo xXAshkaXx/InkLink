@@ -5,7 +5,7 @@ Writes  build~/dev.inklink.tattoo-<ver>.zip  and  build~/index.json
 (the listing keeps every older version found on the live listing).
 Then upload the zip to the GitHub release and push index.json to gh-pages.
 """
-import hashlib, json, subprocess, sys, urllib.request, zipfile
+import hashlib, json, subprocess, sys, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,10 +33,14 @@ with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
         z.write(ROOT / f, f)
 sha = hashlib.sha256(zpath.read_bytes()).hexdigest()
 
-try:
-    listing = json.loads(urllib.request.urlopen(LISTING_URL, timeout=15).read())
-except Exception:
+# curl, not urllib: some Python installs lack the CA chain for github.io.
+r = subprocess.run(["curl", "-sSfL", LISTING_URL], capture_output=True, text=True)
+if r.returncode == 0:
+    listing = json.loads(r.stdout)
+elif "--new" in sys.argv:
     listing = None
+else:
+    sys.exit(f"could not fetch {LISTING_URL} (run with --new only for the very first listing)")
 if not listing:
     listing = {
         "name": "InkLink",
