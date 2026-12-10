@@ -22,7 +22,9 @@ namespace InkLink
         Mesh _mesh;                 // body baked into world space (rest pose)
         Vector3[] _verts;
         Vector3[] _nrm;
-        int[] _tris;                // triangles of the chosen slot
+        int[] _tris;                // triangles of the chosen slot (painted into the skin texture)
+        int[] _graphTris;           // + extra slots (head...): where the tattoo layer / conform may go
+        public readonly int[] extraSlots;
         Transform[] _boneOwner;     // per renderer bone: humanoid bone transform it belongs to
         BoneWeight[] _weights;
         readonly Dictionary<string, Color32[]> _maskCache = new Dictionary<string, Color32[]>();
@@ -31,8 +33,9 @@ namespace InkLink
         RenderTexture _cov, _ink, _ink2;
         public RenderTexture Result { get; private set; }
 
-        public InkLinkBaker(Animator avatar, SkinnedMeshRenderer renderer, int slot)
+        public InkLinkBaker(Animator avatar, SkinnedMeshRenderer renderer, int slot, int[] extraSlots = null)
         {
+            this.extraSlots = extraSlots ?? new int[0];
             this.avatar = avatar;
             this.renderer = renderer;
             this.slot = slot;
@@ -61,6 +64,7 @@ namespace InkLink
             _nrm = nrm;
 
             _tris = slots.Where(i => i < src.subMeshCount).SelectMany(i => src.GetTriangles(i)).ToArray();
+            _graphTris = _tris.Concat(extraSlots.Where(i => i < src.subMeshCount && !slots.Contains(i)).SelectMany(i => src.GetTriangles(i))).ToArray();
             _mesh = new Mesh { hideFlags = HideFlags.HideAndDontSave, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             _mesh.vertices = _verts;
             _mesh.normals = nrm;
@@ -499,9 +503,9 @@ namespace InkLink
                 if (l == null || !l.enabled || !l.image || !avatar.GetBoneTransform(l.bone)) continue;
                 var duv = DecalUVs(l, out bool[] valid);
                 var map = new Dictionary<int, int>(); var tris = new List<int>();
-                for (int t = 0; t < _tris.Length; t += 3)
+                for (int t = 0; t < _graphTris.Length; t += 3)
                 {
-                    int a = _tris[t], b = _tris[t + 1], c = _tris[t + 2];
+                    int a = _graphTris[t], b = _graphTris[t + 1], c = _graphTris[t + 2];
                     if (!valid[a] || !valid[b] || !valid[c]) continue;
                     Vector2 ua = duv[a], ub = duv[b], uc = duv[c];
                     float minX = Mathf.Min(ua.x, Mathf.Min(ub.x, uc.x)), maxX = Mathf.Max(ua.x, Mathf.Max(ub.x, uc.x));
@@ -529,7 +533,7 @@ namespace InkLink
 
             var m = new Mesh { name = "InkLink tattoo layer", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             m.SetVertices(verts); m.SetNormals(norms); m.SetUVs(0, uv0); m.SetUVs(1, uv1);
-            if (mcol != null && mcol.Length == mv.Length) m.SetColors(srcIndex.Select(i => mcol[i]).ToList());
+            m.SetColors(SkinColors(srcIndex));   // skin colour under each vertex (keeps ink colours true on every material)
             m.boneWeights = weights.ToArray();
             m.bindposes = src.bindposes;
             m.subMeshCount = subs.Count;
@@ -553,6 +557,45 @@ namespace InkLink
             }
             m.bounds = src.bounds;
             return m;
+        }
+
+        /// <summary>Skin colour (main texture x colour of that vertex's own material) under each vertex.</summary>
+        List<Color> SkinColors(List<int> idx)
+        {
+            var src = renderer.sharedMesh;
+            var sub = new int[src.vertexCount];
+            for (int sm = 0; sm < src.subMeshCount; sm++) foreach (int v in src.GetTriangles(sm)) sub[v] = sm;
+            var mats = renderer.sharedMaterials; var uv = src.uv;
+            var cache = new Dictionary<int, (Color[] px, int w, Color tint)>();
+            var outc = new List<Color>(idx.Count);
+            foreach (int v in idx)
+            {
+                int sm = sub[v];
+                if (!cache.TryGetValue(sm, out var c))
+                {
+                    var mat = sm < mats.Length ? mats[sm] : null;
+                    var tex = mat ? mat.mainTexture : null;
+                    Color[] px = null; int w = 0;
+                    if (tex)
+                    {
+                        var rt = RenderTexture.GetTemporary(256, 256, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                        Graphics.Blit(tex, rt);
+                        var t2 = Read(rt); px = t2.GetPixels(); w = 256; Object.DestroyImmediate(t2);
+                        RenderTexture.ReleaseTemporary(rt);
+                    }
+                    var tint = mat && mat.HasProperty("_Color") ? mat.GetColor("_Color") : Color.white;
+                    c = (px, w, tint); cache[sm] = c;
+                }
+                Color col = Color.white;
+                if (c.px != null && v < uv.Length)
+                {
+                    float u = Mathf.Repeat(uv[v].x, 1f), y = Mathf.Repeat(uv[v].y, 1f);
+                    col = c.px[Mathf.Clamp((int)(y * c.w), 0, c.w - 1) * c.w + Mathf.Clamp((int)(u * c.w), 0, c.w - 1)];
+                }
+                col *= c.tint; col.a = 1;
+                outc.Add(col);
+            }
+            return outc;
         }
 
         /// <summary>Per-vertex position inside the tattoo image (0..1) - the CPU twin of the bake shader.</summary>
@@ -617,6 +660,7 @@ namespace InkLink
         int[] _weld;            // vertex -> welded vertex (UV seams split vertices; geometry doesn't)
         Vector3[] _wpos, _wnrm;
         List<int>[] _adj;
+        bool[] _inGraph;
 
         void BuildWeld()
         {
@@ -634,10 +678,12 @@ namespace InkLink
             _adj = new List<int>[_wpos.Length];
             for (int i = 0; i < _adj.Length; i++) _adj[i] = new List<int>(6);
             void Link(int a, int b) { if (a != b && !_adj[a].Contains(b)) { _adj[a].Add(b); _adj[b].Add(a); } }
-            for (int t = 0; t < _tris.Length; t += 3)
+            _inGraph = new bool[_wpos.Length];
+            for (int t = 0; t < _graphTris.Length; t += 3)
             {
-                int a = _weld[_tris[t]], b = _weld[_tris[t + 1]], c = _weld[_tris[t + 2]];
+                int a = _weld[_graphTris[t]], b = _weld[_graphTris[t + 1]], c = _weld[_graphTris[t + 2]];
                 Link(a, b); Link(b, c); Link(c, a);
+                _inGraph[a] = _inGraph[b] = _inGraph[c] = true;
             }
         }
 
@@ -653,7 +699,7 @@ namespace InkLink
             var ok = new bool[n];
             bool useMask = l.limitToBodyPart;
             for (int i = 0; i < _verts.Length; i++)
-                if (!useMask || mask[i].r > 127) ok[_weld[i]] = true;
+                if ((!useMask || mask[i].r > 127) && _inGraph[_weld[i]]) ok[_weld[i]] = true;
 
             // seed: the outermost skin point on the ray from the bone towards "around"
             int seed = -1; float bestPerp = float.MaxValue;

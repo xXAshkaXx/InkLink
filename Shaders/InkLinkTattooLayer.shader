@@ -37,8 +37,8 @@ Shader "InkLink/Tattoo Layer"
             float4 _Tint, _SkinColor;
             float _Opacity, _FlipX, _Brightness;
 
-            struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; float2 body : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float2 body : TEXCOORD1; UNITY_VERTEX_OUTPUT_STEREO };
+            struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; float2 body : TEXCOORD1; float4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float2 body : TEXCOORD1; float3 skin : TEXCOORD2; UNITY_VERTEX_OUTPUT_STEREO };
 
             v2f vert(appdata v)
             {
@@ -49,6 +49,7 @@ Shader "InkLink/Tattoo Layer"
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.uv = v.uv;
                 o.body = v.body;
+                o.skin = v.color.rgb;   // skin colour under this vertex (any material: body, face...)
                 return o;
             }
 
@@ -61,7 +62,7 @@ Shader "InkLink/Tattoo Layer"
                 ink.rgb *= _Brightness;
                 float a = ink.a * _Opacity * inside;
                 // ink replaces the skin colour: multiply the lit skin by ink / skin, so colours come out like painted skin
-                float3 skin = max(tex2D(_SkinTex, i.body).rgb * _SkinColor.rgb, 0.04);
+                float3 skin = max(i.skin, 0.04);
                 float3 f = lerp(1.0, ink.rgb / skin, a);
                 return fixed4(saturate(f * 0.5), 1);
             }

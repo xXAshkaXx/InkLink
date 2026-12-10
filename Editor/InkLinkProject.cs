@@ -102,6 +102,8 @@ namespace InkLink
         [Tooltip("Tattoo layer: tattoos go on a thin overlay mesh that uses the tattoo image at full resolution (sharp even up close, " +
                  "and can be toggled in game). Off: tattoos are painted into the skin texture (works everywhere, incl. Quest).")]
         public bool tattooLayer = false;
+        [Tooltip("Tattoo layer only: other material slots of the body mesh the tattoo may continue onto (e.g. the face/head).")]
+        public List<int> extraSlots = new List<int>();
         public Mesh overlayMesh;
         public List<Material> overlayMaterials = new List<Material>();
     }

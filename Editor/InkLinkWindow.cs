@@ -196,6 +196,30 @@ namespace InkLink
             bool tl = EditorGUILayout.Toggle(new GUIContent("Tattoo layer (sharpest)",
                 "Puts the tattoos on a thin overlay mesh that uses your tattoo image at full resolution - sharp even up close, " +
                 "and you can toggle the 'InkLink Tattoos' object in game. PC only (custom shader). Off = painted into the skin texture."), project.tattooLayer);
+            if (tl && body && body.sharedMesh)
+            {
+                var skinSlots = InkLinkBaker.SlotsSharing(body, project.materialSlot);
+                var others = Enumerable.Range(0, Mathf.Min(body.sharedMesh.subMeshCount, body.sharedMaterials.Length)).Where(i => !skinSlots.Contains(i)).ToArray();
+                if (others.Length > 0)
+                {
+                    EditorGUILayout.LabelField(new GUIContent("Also tattoo on", "Other materials of the body mesh the tattoo may continue onto (e.g. face/head). Off by default so eyes, mouth or nails stay clean."), EditorStyles.miniBoldLabel);
+                    EditorGUI.indentLevel++;
+                    foreach (int i in others)
+                    {
+                        var mat = body.sharedMaterials[i];
+                        bool on = project.extraSlots.Contains(i);
+                        bool now = EditorGUILayout.ToggleLeft($"{i}: {(mat ? mat.name : "(empty)")}", on);
+                        if (now != on)
+                        {
+                            Undo.RecordObject(project, "InkLink extra slot");
+                            if (now) project.extraSlots.Add(i); else project.extraSlots.Remove(i);
+                            EditorUtility.SetDirty(project); so.Update();
+                            DisposeBaker(); dirty = true;
+                        }
+                    }
+                    EditorGUI.indentLevel--;
+                }
+            }
             bool hq = EditorGUILayout.Toggle(new GUIContent("Sharp compression", "High quality compression (BC7 on PC): crisp lines instead of blocky/blurry ones. Twice the memory of normal compression."), project.highQuality);
             if (EditorGUI.EndChangeCheck())
             {
@@ -451,11 +475,12 @@ namespace InkLink
 
         void EnsureBaker()
         {
-            if (baker != null && baker.slot == project.materialSlot && baker.renderer == body) return;
+            if (baker != null && baker.slot == project.materialSlot && baker.renderer == body
+                && baker.extraSlots.OrderBy(x => x).SequenceEqual(project.extraSlots.OrderBy(x => x))) return;
             DisposeBaker();
             try
             {
-                baker = new InkLinkBaker(avatar, body, project.materialSlot);
+                baker = new InkLinkBaker(avatar, body, project.materialSlot, project.extraSlots.ToArray());
                 error = null;
                 dirty = true;
             }
