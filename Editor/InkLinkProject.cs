@@ -73,6 +73,11 @@ namespace InkLink
         public string rendererPath = "";
         public List<InkLayer> layers = new List<InkLayer>();
 
+        [Tooltip("Texture properties of the skin material to switch off (old tattoo layers, detail normals...). " +
+                 "Hidden in the preview and removed from the material copy on Apply. The original material keeps them.")]
+        public List<string> hiddenProperties = new List<string>();
+        public bool hiddenPropertiesInitialized;
+
         [Header("Output (filled in by Apply)")]
         public Texture2D outputTexture;
         public Material outputMaterial;

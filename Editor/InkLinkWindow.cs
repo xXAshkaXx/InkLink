@@ -14,6 +14,7 @@ namespace InkLink
         [SerializeField] bool livePreview = true;
         [SerializeField] int selectedLayer;
         bool bodyOnly;
+        bool showSkinLayers = true;
         readonly System.Collections.Generic.List<Renderer> hidden = new System.Collections.Generic.List<Renderer>();
         Vector2 scroll;
 
@@ -72,6 +73,48 @@ namespace InkLink
             SceneView.RepaintAll();
         }
 
+        static Texture2D _flatNormal;
+        static Texture2D FlatNormal
+        {
+            get
+            {
+                if (_flatNormal) return _flatNormal;
+                _flatNormal = new Texture2D(4, 4, TextureFormat.RGBA32, false, true) { hideFlags = HideFlags.HideAndDontSave, name = "InkLink flat normal" };
+                _flatNormal.SetPixels(Enumerable.Repeat(new Color(0.5f, 0.5f, 1f, 1f), 16).ToArray());
+                _flatNormal.Apply();
+                return _flatNormal;
+            }
+        }
+
+        void DrawSkinLayers()
+        {
+            var m = project.originalMaterial;
+            var props = InkLinkApply.SkinLayers(m, project.textureProperty);
+            if (props.Length == 0) return;
+            InkLinkApply.InitHiddenProperties(project);
+            showSkinLayers = EditorGUILayout.Foldout(showSkinLayers,
+                new GUIContent($"Skin layers ({project.hiddenProperties.Count} switched off)",
+                    "Extra textures on the skin material (old tattoos, detail normals, decals). Tick to switch one off - " +
+                    "in the preview and in the applied copy. Your original material keeps everything."), true);
+            if (!showSkinLayers) return;
+            EditorGUI.indentLevel++;
+            foreach (var prop in props)
+            {
+                bool off = project.hiddenProperties.Contains(prop);
+                bool now = EditorGUILayout.ToggleLeft($"{prop}  ({m.GetTexture(prop).name})", off);
+                if (now != off)
+                {
+                    Undo.RecordObject(project, "InkLink skin layer");
+                    if (now) project.hiddenProperties.Add(prop); else project.hiddenProperties.Remove(prop);
+                    EditorUtility.SetDirty(project);
+                    ClearPreview();
+                    dirty = true;
+                }
+            }
+            EditorGUI.indentLevel--;
+            so.Update();   // the list was changed directly on the asset - keep the SerializedObject in sync
+        }
+
         void DisposeBaker() { baker?.Dispose(); baker = null; }
 
         // ---------------------------------------------------------------- GUI
@@ -116,6 +159,7 @@ namespace InkLink
             using (new EditorGUI.DisabledScope(true))
                 EditorGUILayout.ObjectField("Original material", project.originalMaterial, typeof(Material), false);
             DrawTextureProperty();
+            DrawSkinLayers();
 
             EnsureBaker();
             if (error != null) EditorGUILayout.HelpBox(error, MessageType.Error);
@@ -336,8 +380,11 @@ namespace InkLink
                 mpb ??= new MaterialPropertyBlock();
                 foreach (int s in baker.slots)
                 {
-                    body.GetPropertyBlock(mpb, s);
+                    mpb.Clear();
                     mpb.SetTexture(project.textureProperty, rt);
+                    foreach (var prop in project.hiddenProperties)
+                        if (project.originalMaterial && project.originalMaterial.HasProperty(prop))
+                            mpb.SetTexture(prop, InkLinkApply.LooksLikeNormal(project.originalMaterial, prop) ? FlatNormal : Texture2D.blackTexture);
                     body.SetPropertyBlock(mpb, s);
                 }
                 var sel = project.layers.Count > selectedLayer ? project.layers[selectedLayer] : null;

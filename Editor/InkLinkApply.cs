@@ -45,6 +45,12 @@ namespace InkLink
                 AssetDatabase.CreateAsset(outMat, AssetDatabase.GenerateUniqueAssetPath($"{dir}/{outMat.name}.mat"));
             }
             outMat.SetTexture(project.textureProperty, outTex);
+            // re-sync the switched-off skin layers from the original every time (so un-hiding brings them back)
+            foreach (var prop in project.originalMaterial.GetTexturePropertyNames())
+            {
+                if (prop == project.textureProperty || !outMat.HasProperty(prop)) continue;
+                outMat.SetTexture(prop, project.hiddenProperties.Contains(prop) ? null : project.originalMaterial.GetTexture(prop));
+            }
             EditorUtility.SetDirty(outMat);
 
             Undo.RecordObject(project, "InkLink apply");
@@ -59,6 +65,28 @@ namespace InkLink
             body.sharedMaterials = mats;
             Debug.Log($"[InkLink] Applied {project.layers.Count(l => l.enabled && l.image)} tattoo(s) → {texPath}");
             return texPath;
+        }
+
+        /// <summary>Extra texture layers on the skin material that could hide or clash with new tattoos.</summary>
+        public static string[] SkinLayers(Material m, string mainProp) =>
+            m ? m.GetTexturePropertyNames().Where(p => p != mainProp && m.GetTexture(p) is Texture2D).ToArray() : new string[0];
+
+        public static bool LooksLikeNormal(Material m, string prop)
+        {
+            if (prop.IndexOf("normal", System.StringComparison.OrdinalIgnoreCase) >= 0 || prop.IndexOf("bump", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            var imp = AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(m.GetTexture(prop))) as TextureImporter;
+            return imp && imp.textureType == TextureImporterType.NormalMap;
+        }
+
+        /// <summary>Old tattoo layers are switched off by default: a new project starts from clean skin.</summary>
+        public static void InitHiddenProperties(InkLinkProject p)
+        {
+            if (p.hiddenPropertiesInitialized || !p.originalMaterial) return;
+            p.hiddenProperties = SkinLayers(p.originalMaterial, p.textureProperty)
+                .Where(prop => p.originalMaterial.GetTexture(prop).name.IndexOf("tattoo", System.StringComparison.OrdinalIgnoreCase) >= 0
+                            || prop.IndexOf("tattoo", System.StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            p.hiddenPropertiesInitialized = true;
+            EditorUtility.SetDirty(p);
         }
 
         /// <summary>Puts the original material back on every slot that InkLink changed.</summary>
