@@ -350,7 +350,8 @@ namespace InkLink
                 Prop(el, "widthCm", "Width (cm)");
                 Prop(el, "heightCm", "Height (cm, 0 = auto)");
                 Prop(el, "rotation", "Rotation (°)");
-                Prop(el, "mirror"); Prop(el, "opacity"); Prop(el, "brightness", "Brightness"); Prop(el, "edgeFade", "Edge fade (%)"); Prop(el, "tint");
+                Prop(el, "mirror"); Prop(el, "opacity"); Prop(el, "brightness", "Brightness"); Prop(el, "edgeFade", "Edge fade (%)");
+                if ((InkShape)el.FindPropertyRelative("mode").enumValueIndex == InkShape.Wrap) Prop(el, "keepWrapping", "Keep wrapping (no seam)"); Prop(el, "tint");
                 Prop(el, "limitToBodyPart", "Only this body part");
                 using (new EditorGUI.DisabledScope(!el.FindPropertyRelative("limitToBodyPart").boolValue))
                     Prop(el, "spread", "Spread to nearby parts");
@@ -472,6 +473,7 @@ namespace InkLink
             l.FindPropertyRelative("opacity").floatValue = d.opacity;
             l.FindPropertyRelative("brightness").floatValue = d.brightness;
             l.FindPropertyRelative("edgeFade").floatValue = d.edgeFade;
+            l.FindPropertyRelative("keepWrapping").boolValue = d.keepWrapping;
             l.FindPropertyRelative("tint").colorValue = d.tint;
             l.FindPropertyRelative("limitToBodyPart").boolValue = d.limitToBodyPart;
             l.FindPropertyRelative("spread").intValue = d.spread;

@@ -49,6 +49,8 @@ namespace InkLink
         [Range(0.2f, 3f)] public float brightness = 1f;
         [Tooltip("Softly fades the tattoo's left/right edges (in % of its width). Hides the seam where a big wrapped tattoo meets itself.")]
         [Range(0f, 40f)] public float edgeFade = 0f;
+        [Tooltip("Wrap shape only: a tattoo wider than the limb/body keeps wrapping round and overlaps itself (no seam). Off = one turn only; the ends meet at a seam.")]
+        public bool keepWrapping = true;
 
         [Tooltip("Only paint skin that moves with this body part (and its neighbours). Stops a leg tattoo leaking onto the other leg or the hands.")]
         public bool limitToBodyPart = true;

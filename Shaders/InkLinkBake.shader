@@ -39,7 +39,8 @@ Shader "Hidden/InkLink/Bake"
     float  _FlipX;
     float  _Opacity;
     float  _Brightness;
-    float  _EdgeFade;    // 0..0.4 of the width
+    float  _EdgeFade;
+    float  _Turns;       // extra turns drawn on each side for wide wraps (0 = single turn)    // 0..0.4 of the width
     float4 _Tint;
 
     struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float4 color : COLOR; float4 uv2 : TEXCOORD1; };
@@ -123,6 +124,7 @@ Shader "Hidden/InkLink/Bake"
             float4 acc = 0;
             [unroll] for (int k = -2; k <= 2; k++)
             {
+                if (abs(k) > _Turns) continue;
                 float4 c = SampleDecal(float2(x + k * circ, y), gx, gy);
                 acc = c + acc * (1 - c.a);
             }
