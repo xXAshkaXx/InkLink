@@ -273,11 +273,7 @@ namespace InkLink
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 Prop(el, "enabled"); Prop(el, "name"); Prop(el, "image");
-                var bone = el.FindPropertyRelative("bone");
-                var opts = InkLinkBaker.Placeable.Where(b => avatar.GetBoneTransform(b)).ToArray();
-                int cur = Mathf.Max(0, Array.IndexOf(opts, (HumanBodyBones)bone.intValue));
-                cur = EditorGUILayout.Popup(new GUIContent("Body part"), cur, opts.Select(Nice).ToArray());
-                bone.intValue = (int)opts[cur];
+                DrawBodyPart(el);
                 Prop(el, "mode", "Shape");
                 Prop(el, "along", "Along (0 = top/start, 1 = end)");
                 Prop(el, "around", "Around (°, 0 = front)");
@@ -293,6 +289,50 @@ namespace InkLink
                 Prop(el, "stopAtCentre", "Stop at body centre");
             }
         }
+
+        // Body spots: torso entries also set "Around" (front/back), limbs keep the current angle.
+        static readonly (string name, HumanBodyBones bone, float around)[] TorsoSpots =
+        {
+            ("Chest (front)", HumanBodyBones.Chest, 0f),
+            ("Upper back", HumanBodyBones.Chest, 180f),
+            ("Shoulder blades", HumanBodyBones.UpperChest, 180f),
+            ("Upper chest / collarbones", HumanBodyBones.UpperChest, 0f),
+            ("Belly", HumanBodyBones.Spine, 0f),
+            ("Lower back", HumanBodyBones.Spine, 180f),
+            ("Hips (front)", HumanBodyBones.Hips, 0f),
+            ("Hips (back)", HumanBodyBones.Hips, 180f),
+            ("Side of the body (left)", HumanBodyBones.Spine, -90f),
+            ("Side of the body (right)", HumanBodyBones.Spine, 90f),
+        };
+
+        void DrawBodyPart(SerializedProperty el)
+        {
+            var bone = el.FindPropertyRelative("bone");
+            var around = el.FindPropertyRelative("around");
+            var spots = TorsoSpots.Where(t => avatar.GetBoneTransform(t.bone)).ToList();
+            foreach (var b in InkLinkBaker.Placeable)
+                if (avatar.GetBoneTransform(b) && !IsTorsoBone(b)) spots.Add((Nice(b), b, float.NaN));
+            // current entry: same bone, closest "around" for torso spots
+            var curBone = (HumanBodyBones)bone.intValue;
+            int cur = -1; float best = float.MaxValue;
+            for (int i = 0; i < spots.Count; i++)
+            {
+                if (spots[i].bone != curBone) continue;
+                float d = float.IsNaN(spots[i].around) ? 0 : Mathf.Abs(Mathf.DeltaAngle(spots[i].around, around.floatValue));
+                if (d < best) { best = d; cur = i; }
+            }
+            if (cur < 0) cur = 0;
+            int pick = EditorGUILayout.Popup(new GUIContent("Body part", "Where on the body. Torso spots also set Around (front/back/side); fine-tune with the sliders."),
+                cur, spots.Select(t => t.name).ToArray());
+            if (pick != cur)
+            {
+                bone.intValue = (int)spots[pick].bone;
+                if (!float.IsNaN(spots[pick].around)) around.floatValue = spots[pick].around;
+            }
+        }
+
+        static bool IsTorsoBone(HumanBodyBones b) =>
+            b == HumanBodyBones.Hips || b == HumanBodyBones.Spine || b == HumanBodyBones.Chest || b == HumanBodyBones.UpperChest;
 
         static string Nice(HumanBodyBones b)
         {
