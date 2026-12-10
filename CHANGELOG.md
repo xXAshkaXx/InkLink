@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 (2026-12-10)
 - Fix: skin layers switched off in **Old skin layers** were left empty on the saved material. Poiyomi reads an empty mask as white, so a masked effect (e.g. an old tattoo's colour/glow) spread over the whole skin in game (red/shiny skin). They now get a black texture (or a flat normal map), like the editor preview.
 
 ## 0.4.0 (2026-12-10)
