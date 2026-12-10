@@ -27,7 +27,7 @@ namespace InkLink
         public InkShape mode = InkShape.Wrap;
 
         [Tooltip("Where along the body part (0 = start of the bone, 1 = end).")]
-        [Range(-0.25f, 1.25f)] public float along = 0.5f;
+        [Range(-0.5f, 1.5f)] public float along = 0.5f;
         [Tooltip("Where around the body part, in degrees. 0 = front, 90 = avatar's right side, 180 = back, -90 = left side.")]
         [Range(-180f, 180f)] public float around = 0f;
         [Tooltip("Slide the tattoo left or right on the skin, in centimeters (as you look at it). Works with both shapes.")]
