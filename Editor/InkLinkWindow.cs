@@ -69,7 +69,7 @@ namespace InkLink
             bodyOnly = on && avatar && body;
             if (!bodyOnly) { SceneView.RepaintAll(); return; }
             foreach (var r in avatar.GetComponentsInChildren<Renderer>(false))
-                if (r != body && !r.forceRenderingOff) { r.forceRenderingOff = true; hidden.Add(r); }
+                if (r != body && r.name != InkLinkApply.LayerObjectName && !r.forceRenderingOff) { r.forceRenderingOff = true; hidden.Add(r); }
             SceneView.RepaintAll();
         }
 
@@ -193,11 +193,14 @@ namespace InkLink
             var sizeNames = new[] { "Same as skin", "2048", "4096 (sharpest)" };
             int si = Mathf.Max(0, Array.IndexOf(sizes, project.outputSize));
             si = EditorGUILayout.Popup(new GUIContent("Texture size", "Size of the saved skin texture. 4096 makes tattoos much sharper but uses 4x the memory of 2048."), si, sizeNames);
+            bool tl = EditorGUILayout.Toggle(new GUIContent("Tattoo layer (sharpest)",
+                "Puts the tattoos on a thin overlay mesh that uses your tattoo image at full resolution - sharp even up close, " +
+                "and you can toggle the 'InkLink Tattoos' object in game. PC only (custom shader). Off = painted into the skin texture."), project.tattooLayer);
             bool hq = EditorGUILayout.Toggle(new GUIContent("Sharp compression", "High quality compression (BC7 on PC): crisp lines instead of blocky/blurry ones. Twice the memory of normal compression."), project.highQuality);
             if (EditorGUI.EndChangeCheck())
             {
                 Undo.RecordObject(project, "InkLink quality");
-                project.outputSize = sizes[si]; project.highQuality = hq;
+                project.outputSize = sizes[si]; project.highQuality = hq; project.tattooLayer = tl;
                 EditorUtility.SetDirty(project); so.Update();
                 ClearPreview(); dirty = true;
             }

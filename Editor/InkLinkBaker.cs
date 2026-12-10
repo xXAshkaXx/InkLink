@@ -472,6 +472,143 @@ namespace InkLink
             _cov = _ink = _ink2 = null; Result = null;
         }
 
+        // ---------- Tattoo layer: overlay mesh with the image's own UVs ----------
+        /// <summary>
+        /// Builds a thin copy of the skin under each enabled tattoo: same vertices, bone weights and blendshapes as the
+        /// body (so it moves exactly with it), UV0 = position inside the tattoo image, UV1 = body UV. One submesh per tattoo.
+        /// </summary>
+        public Mesh BuildOverlay(IList<InkLayer> layers, out List<InkLayer> used)
+        {
+            used = new List<InkLayer>();
+            var src = renderer.sharedMesh;
+            var mv = src.vertices; var mn = src.normals; var muv = src.uv;
+            var bw = src.boneWeights; var mcol = src.colors32;
+            // mesh space -> world scale, for a tiny push along the normal (no z-fighting with the skin)
+            float scale = 1f;
+            {
+                var a = new Bounds(_verts[0], Vector3.zero); foreach (var v in _verts) a.Encapsulate(v);
+                if (src.bounds.size.magnitude > 1e-6f) scale = a.size.magnitude / src.bounds.size.magnitude;
+            }
+            float push = 0.0002f / Mathf.Max(scale, 1e-6f);
+
+            var verts = new List<Vector3>(); var norms = new List<Vector3>(); var uv0 = new List<Vector2>(); var uv1 = new List<Vector2>();
+            var weights = new List<BoneWeight>(); var srcIndex = new List<int>(); var subs = new List<int[]>();
+            foreach (var l in layers)
+            {
+                if (l == null || !l.enabled || !l.image || !avatar.GetBoneTransform(l.bone)) continue;
+                var duv = DecalUVs(l, out bool[] valid);
+                var map = new Dictionary<int, int>(); var tris = new List<int>();
+                for (int t = 0; t < _tris.Length; t += 3)
+                {
+                    int a = _tris[t], b = _tris[t + 1], c = _tris[t + 2];
+                    if (!valid[a] || !valid[b] || !valid[c]) continue;
+                    Vector2 ua = duv[a], ub = duv[b], uc = duv[c];
+                    float minX = Mathf.Min(ua.x, Mathf.Min(ub.x, uc.x)), maxX = Mathf.Max(ua.x, Mathf.Max(ub.x, uc.x));
+                    float minY = Mathf.Min(ua.y, Mathf.Min(ub.y, uc.y)), maxY = Mathf.Max(ua.y, Mathf.Max(ub.y, uc.y));
+                    if (maxX < 0 || minX > 1 || maxY < 0 || minY > 1) continue;      // nowhere near the image
+                    if (maxX - minX > 0.5f || maxY - minY > 0.5f) continue;           // wrap seam / degenerate
+                    foreach (int vi in new[] { a, b, c })
+                    {
+                        if (!map.TryGetValue(vi, out int ni))
+                        {
+                            ni = verts.Count; map[vi] = ni;
+                            var n = mn != null && mn.Length > vi ? mn[vi] : Vector3.zero;
+                            verts.Add(mv[vi] + n * push); norms.Add(n);
+                            uv0.Add(duv[vi]); uv1.Add(muv[vi]);
+                            weights.Add(bw.Length > vi ? bw[vi] : default);
+                            srcIndex.Add(vi);
+                        }
+                        tris.Add(ni);
+                    }
+                }
+                if (tris.Count == 0) continue;
+                subs.Add(tris.ToArray()); used.Add(l);
+            }
+            if (subs.Count == 0) return null;
+
+            var m = new Mesh { name = "InkLink tattoo layer", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            m.SetVertices(verts); m.SetNormals(norms); m.SetUVs(0, uv0); m.SetUVs(1, uv1);
+            if (mcol != null && mcol.Length == mv.Length) m.SetColors(srcIndex.Select(i => mcol[i]).ToList());
+            m.boneWeights = weights.ToArray();
+            m.bindposes = src.bindposes;
+            m.subMeshCount = subs.Count;
+            for (int i = 0; i < subs.Count; i++) m.SetTriangles(subs[i], i);
+            // blendshapes: copy the ones that move these vertices (body sliders, breast size...)
+            var dv = new Vector3[mv.Length]; var dn = new Vector3[mv.Length]; var dt = new Vector3[mv.Length];
+            for (int s = 0; s < src.blendShapeCount; s++)
+            {
+                int frames = src.GetBlendShapeFrameCount(s);
+                var fv = new List<Vector3[]>(); bool moves = false;
+                for (int f = 0; f < frames; f++)
+                {
+                    src.GetBlendShapeFrameVertices(s, f, dv, dn, dt);
+                    var sub = new Vector3[srcIndex.Count];
+                    for (int i = 0; i < sub.Length; i++) { sub[i] = dv[srcIndex[i]]; if (!moves && sub[i].sqrMagnitude > 1e-14f) moves = true; }
+                    fv.Add(sub);
+                }
+                // keep every shape (even unmoving ones) so indices/names match the body for animations
+                for (int f = 0; f < frames; f++)
+                    m.AddBlendShapeFrame(src.GetBlendShapeName(s), src.GetBlendShapeFrameWeight(s, f), moves ? fv[f] : new Vector3[srcIndex.Count], null, null);
+            }
+            m.bounds = src.bounds;
+            return m;
+        }
+
+        /// <summary>Per-vertex position inside the tattoo image (0..1) - the CPU twin of the bake shader.</summary>
+        Vector2[] DecalUVs(InkLayer l, out bool[] valid)
+        {
+            var f = GetFrame(l.bone);
+            float radius = Radius(l, f);
+            var mask = Mask(l);
+            Vector3 axisU = f.axis * f.upSign;
+            float center = l.along * f.length * f.upSign;
+            float ang = l.around * Mathf.Deg2Rad;
+            Vector3 d = Mathf.Cos(ang) * f.fwd + Mathf.Sin(ang) * f.side;
+            Vector3 t = -Mathf.Sin(ang) * f.fwd + Mathf.Cos(ang) * f.side;
+            float maxR = l.limitToBodyPart ? 10f : Mathf.Max(radius * 2.5f, 0.04f);
+            var hips = avatar.GetBoneTransform(HumanBodyBones.Hips);
+            Vector3 midP = hips ? hips.position : avatar.transform.position, midN = avatar.transform.right;
+            string bn = l.bone.ToString();
+            float midSide = !l.stopAtCentre ? 0f : bn.StartsWith("Left") ? -1f : bn.StartsWith("Right") ? 1f : 0f;
+            List<Vector4> dem = l.mode == InkShape.Conform ? Conform(l, f, mask) : null;
+            float rs = Mathf.Sin(l.rotation * Mathf.Deg2Rad), rc = Mathf.Cos(l.rotation * Mathf.Deg2Rad);
+            float W = Mathf.Max(l.WidthMeters, 1e-5f), H = Mathf.Max(l.HeightMeters, 1e-5f);
+
+            var uv = new Vector2[_verts.Length]; valid = new bool[_verts.Length];
+            for (int i = 0; i < _verts.Length; i++)
+            {
+                if (l.limitToBodyPart && mask[i].r < 128) continue;
+                var q = _verts[i] - f.origin;
+                float along = Vector3.Dot(q, axisU);
+                var r = q - along * axisU;
+                float radial = r.magnitude;
+                if (radial > maxR) continue;
+                if (midSide != 0 && midSide * Vector3.Dot(_verts[i] - midP, midN) < 0) continue;
+                Vector2 p;
+                if (l.mode == InkShape.Conform)
+                {
+                    if (dem[i].w < 0.5f) continue;
+                    p = new Vector2(dem[i].x, dem[i].y);
+                }
+                else if (l.mode == InkShape.Wrap)
+                {
+                    float rr = Mathf.Lerp(radius, radial, 0.8f);
+                    float theta = Mathf.Atan2(Vector3.Dot(r, f.side), Vector3.Dot(r, f.fwd)) - ang;
+                    theta -= 2 * Mathf.PI * Mathf.Floor((theta + Mathf.PI) / (2 * Mathf.PI));
+                    p = new Vector2(-theta * rr, along - center);
+                }
+                else
+                {
+                    if (Vector3.Dot(r, d) <= 0 || Vector3.Dot(_nrm[i], d) < 0.15f) continue;
+                    p = new Vector2(-Vector3.Dot(r, t), along - center);
+                }
+                p.x -= l.sidewaysCm / 100f;
+                var u = new Vector2((rc * p.x + rs * p.y) / W + 0.5f, (-rs * p.x + rc * p.y) / H + 0.5f);
+                uv[i] = u; valid[i] = true;
+            }
+            return uv;
+        }
+
         // ---------- Conform: discrete exponential map ----------
         // Spreads 2D "sticker" coordinates outward over the mesh from the tattoo's centre (Dijkstra over the welded
         // vertex graph, each vertex carrying a tangent frame that is parallel-transported from its parent).

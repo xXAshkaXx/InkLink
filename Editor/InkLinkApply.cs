@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -27,7 +28,8 @@ namespace InkLink
             var baseTex = BaseTexture(project) as Texture2D;
             if (!baseTex) throw new System.InvalidOperationException("The skin texture slot of the original material is empty.");
 
-            baker.Bake(baseTex, project.layers, project.outputSize);
+            // tattoo layer mode: the skin only gets the skin-layer changes, the ink goes on the overlay mesh
+            baker.Bake(baseTex, project.tattooLayer ? new List<InkLayer>() : project.layers, project.outputSize);
             var tex = baker.ReadResult();
             string dir = OutputFolder(avatar);
             string texPath = project.outputTexture ? AssetDatabase.GetAssetPath(project.outputTexture)
@@ -63,6 +65,8 @@ namespace InkLink
             var mats = body.sharedMaterials;
             foreach (int s in baker.slots) mats[s] = outMat;
             body.sharedMaterials = mats;
+            if (project.tattooLayer) BuildTattooLayer(project, avatar, body, baker, dir, baseTex);
+            else RemoveTattooLayer(body);
             Debug.Log($"[InkLink] Applied {project.layers.Count(l => l.enabled && l.image)} tattoo(s) → {texPath}");
             return texPath;
         }
@@ -90,8 +94,89 @@ namespace InkLink
         }
 
         /// <summary>Puts the original material back on every slot that InkLink changed.</summary>
+        public const string LayerObjectName = "InkLink Tattoos";
+
+        public static SkinnedMeshRenderer FindTattooLayer(SkinnedMeshRenderer body)
+        {
+            var parent = body.transform.parent;
+            var t = parent ? parent.Find(LayerObjectName) : null;
+            return t ? t.GetComponent<SkinnedMeshRenderer>() : null;
+        }
+
+        public static void RemoveTattooLayer(SkinnedMeshRenderer body)
+        {
+            var smr = FindTattooLayer(body);
+            if (smr) Undo.DestroyObjectImmediate(smr.gameObject);
+        }
+
+        static void BuildTattooLayer(InkLinkProject project, Animator avatar, SkinnedMeshRenderer body, InkLinkBaker baker, string dir, Texture2D baseTex)
+        {
+            var mesh = baker.BuildOverlay(project.layers, out var used);
+            if (!mesh) { RemoveTattooLayer(body); return; }
+
+            // mesh asset (InkLink's own file - replaced on every Apply)
+            string meshPath = project.overlayMesh ? AssetDatabase.GetAssetPath(project.overlayMesh)
+                                                  : AssetDatabase.GenerateUniqueAssetPath($"{dir}/{avatar.name} tattoo layer.asset");
+            if (project.overlayMesh) { EditorUtility.CopySerialized(mesh, project.overlayMesh); Object.DestroyImmediate(mesh); mesh = project.overlayMesh; }
+            else AssetDatabase.CreateAsset(mesh, meshPath);
+            EditorUtility.SetDirty(mesh);
+
+            var shader = Shader.Find("InkLink/Tattoo Layer");
+            var mats = new Material[used.Count];
+            Color skinCol = project.originalMaterial.HasProperty("_Color") ? project.originalMaterial.GetColor("_Color") : Color.white;
+            for (int i = 0; i < used.Count; i++)
+            {
+                var m = i < project.overlayMaterials.Count ? project.overlayMaterials[i] : null;
+                if (!m)
+                {
+                    m = new Material(shader) { name = $"{avatar.name} tattoo layer {i + 1}" };
+                    AssetDatabase.CreateAsset(m, AssetDatabase.GenerateUniqueAssetPath($"{dir}/{m.name}.mat"));
+                    if (i < project.overlayMaterials.Count) project.overlayMaterials[i] = m; else project.overlayMaterials.Add(m);
+                }
+                m.shader = shader;
+                var l = used[i];
+                m.SetTexture("_Decal", l.image);
+                m.SetColor("_Tint", l.tint);
+                m.SetFloat("_Opacity", l.opacity);
+                m.SetFloat("_FlipX", l.mirror ? 1 : 0);
+                m.SetTexture("_SkinTex", baseTex);
+                m.SetColor("_SkinColor", skinCol);
+                EditorUtility.SetDirty(m);
+                mats[i] = m;
+            }
+
+            var smr = FindTattooLayer(body);
+            if (!smr)
+            {
+                var go = new GameObject(LayerObjectName);
+                Undo.RegisterCreatedObjectUndo(go, "InkLink tattoo layer");
+                go.transform.SetParent(body.transform.parent, false);
+                smr = go.AddComponent<SkinnedMeshRenderer>();
+            }
+            Undo.RecordObject(smr, "InkLink tattoo layer");
+            smr.transform.localPosition = body.transform.localPosition;
+            smr.transform.localRotation = body.transform.localRotation;
+            smr.transform.localScale = body.transform.localScale;
+            smr.bones = body.bones;
+            smr.rootBone = body.rootBone;
+            smr.sharedMesh = mesh;
+            smr.sharedMaterials = mats;
+            smr.localBounds = body.localBounds;
+            smr.updateWhenOffscreen = body.updateWhenOffscreen;
+            smr.probeAnchor = body.probeAnchor;
+            smr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            smr.receiveShadows = false;
+            for (int i = 0; i < mesh.blendShapeCount && i < body.sharedMesh.blendShapeCount; i++)
+                smr.SetBlendShapeWeight(i, body.GetBlendShapeWeight(i));
+
+            project.overlayMesh = mesh;
+            EditorUtility.SetDirty(project);
+            AssetDatabase.SaveAssets();
+        }
+
         public static void Restore(InkLinkProject project, SkinnedMeshRenderer body)
         {
+            RemoveTattooLayer(body);
             Undo.RecordObject(body, "InkLink restore");
             var mats = body.sharedMaterials;
             for (int i = 0; i < mats.Length; i++)

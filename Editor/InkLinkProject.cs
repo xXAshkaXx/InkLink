@@ -97,5 +97,10 @@ namespace InkLink
         public int outputSize = 0;
         [Tooltip("High quality compression (BC7 on PC): crisp tattoo lines instead of blocky/blurry ones. Twice the memory of normal compression.")]
         public bool highQuality = false;
+        [Tooltip("Tattoo layer: tattoos go on a thin overlay mesh that uses the tattoo image at full resolution (sharp even up close, " +
+                 "and can be toggled in game). Off: tattoos are painted into the skin texture (works everywhere, incl. Quest).")]
+        public bool tattooLayer = false;
+        public Mesh overlayMesh;
+        public List<Material> overlayMaterials = new List<Material>();
     }
 }
