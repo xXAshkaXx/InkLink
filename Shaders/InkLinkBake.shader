@@ -39,6 +39,7 @@ Shader "Hidden/InkLink/Bake"
     float  _FlipX;
     float  _Opacity;
     float  _Brightness;
+    float  _EdgeFade;    // 0..0.4 of the width
     float4 _Tint;
 
     struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float4 color : COLOR; float4 uv2 : TEXCOORD1; };
@@ -79,6 +80,7 @@ Shader "Hidden/InkLink/Bake"
         if (any(uv < 0) || any(uv > 1)) return 0;
         float4 col = tex2Dgrad(_Decal, uv, dx, dy) * _Tint;
         col.rgb *= _Brightness;
+        if (_EdgeFade > 0.001) col.a *= smoothstep(0, _EdgeFade, uv.x) * smoothstep(0, _EdgeFade, 1 - uv.x);
         col.a *= _Opacity;
         return float4(col.rgb * col.a, col.a);
     }

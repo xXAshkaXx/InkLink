@@ -11,6 +11,7 @@ Shader "InkLink/Tattoo Layer"
         _Tint ("Tint", Color) = (1,1,1,1)
         _Opacity ("Opacity", Range(0,1)) = 1
         _Brightness ("Brightness", Range(0.2,3)) = 1
+        _EdgeFade ("Edge fade", Range(0,0.4)) = 0
         [NoScaleOffset] _SkinTex ("Skin texture (to keep ink colours true)", 2D) = "white" {}
         _SkinColor ("Skin colour multiplier", Color) = (1,1,1,1)
         [Toggle] _FlipX ("Mirror", Float) = 0
@@ -35,7 +36,7 @@ Shader "InkLink/Tattoo Layer"
 
             sampler2D _Decal, _SkinTex;
             float4 _Tint, _SkinColor;
-            float _Opacity, _FlipX, _Brightness;
+            float _Opacity, _FlipX, _Brightness, _EdgeFade;
 
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; float2 body : TEXCOORD1; float4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float2 body : TEXCOORD1; float3 skin : TEXCOORD2; UNITY_VERTEX_OUTPUT_STEREO };
@@ -61,6 +62,7 @@ Shader "InkLink/Tattoo Layer"
                 float4 ink = tex2D(_Decal, saturate(uv)) * _Tint;
                 ink.rgb *= _Brightness;
                 float a = ink.a * _Opacity * inside;
+                if (_EdgeFade > 0.001) a *= smoothstep(0, _EdgeFade, uv.x) * smoothstep(0, _EdgeFade, 1 - uv.x);
                 // ink replaces the skin colour: multiply the lit skin by ink / skin, so colours come out like painted skin
                 float3 skin = max(i.skin, 0.04);
                 float3 f = lerp(1.0, ink.rgb / skin, a);

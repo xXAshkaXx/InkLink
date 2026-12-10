@@ -116,6 +116,7 @@ namespace InkLink
             m.SetColor("_Tint", l.tint);
             m.SetFloat("_Opacity", l.opacity);
             m.SetFloat("_Brightness", l.brightness);
+            m.SetFloat("_EdgeFade", l.edgeFade / 100f);
             m.SetFloat("_FlipX", l.mirror ? 1 : 0);
         }
 

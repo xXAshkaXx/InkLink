@@ -423,6 +423,7 @@ namespace InkLink
                 _mat.SetFloat("_FlipX", l.mirror ? 1 : 0);
                 _mat.SetFloat("_Opacity", l.opacity);
                 _mat.SetFloat("_Brightness", l.brightness);
+                _mat.SetFloat("_EdgeFade", l.edgeFade / 100f);
                 _mat.SetColor("_Tint", l.tint);
                 DrawUV(_ink, 0, null);
             }
@@ -510,12 +511,33 @@ namespace InkLink
                     int a = _graphTris[t], b = _graphTris[t + 1], c = _graphTris[t + 2];
                     if (!valid[a] || !valid[b] || !valid[c]) continue;
                     Vector2 ua = duv[a], ub = duv[b], uc = duv[c];
+                    bool seam = false;
+                    if (_wrapX != null)
+                    {
+                        float xa = _wrapX[a], xb = _wrapX[b], xc = _wrapX[c];
+                        if (Mathf.Max(xa, Mathf.Max(xb, xc)) - Mathf.Min(xa, Mathf.Min(xb, xc)) > 0.5f)
+                        {
+                            // triangle straddles the back seam: move its "far side" vertices by one turn so it is continuous
+                            seam = true;
+                            if (xa > 0) ua -= _wrapShift[a]; if (xb > 0) ub -= _wrapShift[b]; if (xc > 0) uc -= _wrapShift[c];
+                        }
+                    }
                     float minX = Mathf.Min(ua.x, Mathf.Min(ub.x, uc.x)), maxX = Mathf.Max(ua.x, Mathf.Max(ub.x, uc.x));
                     float minY = Mathf.Min(ua.y, Mathf.Min(ub.y, uc.y)), maxY = Mathf.Max(ua.y, Mathf.Max(ub.y, uc.y));
                     if (maxX < 0 || minX > 1 || maxY < 0 || minY > 1) continue;      // nowhere near the image
-                    if (maxX - minX > 0.5f || maxY - minY > 0.5f) continue;           // wrap seam / degenerate
+                    if (!seam && (maxX - minX > 0.5f || maxY - minY > 0.5f)) continue;   // degenerate
+                    var tuv = new[] { ua, ub, uc }; int corner = 0;
                     foreach (int vi in new[] { a, b, c })
                     {
+                        if (seam)
+                        {
+                            // seam triangles get their own vertex copies (their UVs differ from the neighbours')
+                            var n0 = mn != null && mn.Length > vi ? mn[vi] : Vector3.zero;
+                            tris.Add(verts.Count);
+                            verts.Add(mv[vi] + n0 * push); norms.Add(n0); uv0.Add(tuv[corner++]); uv1.Add(muv[vi]);
+                            weights.Add(bw.Length > vi ? bw[vi] : default); srcIndex.Add(vi);
+                            continue;
+                        }
                         if (!map.TryGetValue(vi, out int ni))
                         {
                             ni = verts.Count; map[vi] = ni;
@@ -600,6 +622,8 @@ namespace InkLink
             return outc;
         }
 
+        Vector2[] _wrapShift; float[] _wrapX;
+
         /// <summary>Per-vertex position inside the tattoo image (0..1) - the CPU twin of the bake shader.</summary>
         Vector2[] DecalUVs(InkLayer l, out bool[] valid)
         {
@@ -621,6 +645,8 @@ namespace InkLink
             float W = Mathf.Max(l.WidthMeters, 1e-5f), H = Mathf.Max(l.HeightMeters, 1e-5f);
 
             var uv = new Vector2[_verts.Length]; valid = new bool[_verts.Length];
+            _wrapShift = l.mode == InkShape.Wrap ? new Vector2[_verts.Length] : null;
+            _wrapX = l.mode == InkShape.Wrap ? new float[_verts.Length] : null;
             for (int i = 0; i < _verts.Length; i++)
             {
                 if (l.limitToBodyPart && mask[i].r < 128) continue;
@@ -642,6 +668,10 @@ namespace InkLink
                     float theta = Mathf.Atan2(Vector3.Dot(r, f.side), Vector3.Dot(r, f.fwd)) - ang;
                     theta -= 2 * Mathf.PI * Mathf.Floor((theta + Mathf.PI) / (2 * Mathf.PI));
                     p = new Vector2(-theta * rr, along - center);
+                    // one full turn around the limb, expressed in image UVs (used to stitch triangles across the seam)
+                    float per = 2 * Mathf.PI * rr;
+                    _wrapShift[i] = new Vector2(rc * per / W, -rs * per / H);
+                    _wrapX[i] = p.x / per;   // -0.5..0.5 turns
                 }
                 else
                 {

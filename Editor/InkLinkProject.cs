@@ -47,6 +47,8 @@ namespace InkLink
         public Color tint = Color.white;
         [Tooltip("Makes the tattoo lighter or darker. 1 = as in the image.")]
         [Range(0.2f, 3f)] public float brightness = 1f;
+        [Tooltip("Softly fades the tattoo's left/right edges (in % of its width). Hides the seam where a big wrapped tattoo meets itself.")]
+        [Range(0f, 40f)] public float edgeFade = 0f;
 
         [Tooltip("Only paint skin that moves with this body part (and its neighbours). Stops a leg tattoo leaking onto the other leg or the hands.")]
         public bool limitToBodyPart = true;
