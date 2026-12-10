@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-10)
+- **In-game menu toggles** (Tattoo layer + VRCFury): Apply adds a menu toggle for every tattoo, named like the tattoo, on by default and saved; glowing tattoos also get a "glow off" toggle. Choose the menu folder.
 - New glow motion **Strobe**: classic club strobe, the whole glow flashes fast while the band hits
+- Fix: the live preview could stop drawing the tattoo layer ("does not match the expected mesh data size") while sliders were moved
 
 ## 0.3.0 (2026-12-10)
 - **Glow & AudioLink** (Tattoo layer): the whole tattoo, picked colours (eyedropper, up to 8) or a mask image can glow - steady or to the music. Bands Bass/Low mid/High mid/Treble, motions Pulse, Waves (up, down, sideways, from centre), VU meter, Sparkle, Radar sweep, Strobe/glitch, Heartbeat, Breathe, 4 bands and Waveform; big zoomable colour picker (click to add), colours Ink/Custom/Color Chord/World theme. Fake beat in the editor preview.

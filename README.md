@@ -115,6 +115,7 @@ Every setting has a **↺** button that resets it to its default.
 | **Skin layers** | Extra textures on the skin material (old tattoos, skin decals, detail normals, wet/shine effects). ✔ = shown, empty = hidden. Hide anything that covers or blurs your tattoo. Layers whose name contains "tattoo" start hidden. |
 | **Texture size** | Size of the saved skin texture: *Same as skin*, 2048 or 4096. |
 | **Tattoo layer (sharpest)** | See [below](#output-tattoo-layer-vs-painted-into-the-skin). |
+| **In-game menu toggles** | *Tattoo layer only, needs [VRCFury](https://vrcfury.com).* Apply adds a toggle for every tattoo to your avatar's menu, named like the tattoo (on by default, remembered). Glowing tattoos also get a *glow off* toggle. **Menu folder** = the folder name in the menu (anything you like, `A/B` for a sub-folder, empty = main menu). |
 | **Also tattoo on** | *Tattoo layer only.* Other materials of the body mesh the tattoo may continue onto, e.g. the face/head. Off by default so eyes, mouth and nails stay clean. |
 | **Sharp compression** | High-quality compression (BC7 on PC) for crisp lines. Twice the memory of normal compression. |
 
@@ -127,7 +128,7 @@ Every setting has a **↺** button that resets it to its default.
 | Sharpness | Your image at **full resolution**, sharp even up close | Limited by the skin texture's resolution |
 | How | A thin copy of the skin under the tattoo (**InkLink Tattoos** object, one child per tattoo, named like the tattoo). Same bones and blendshapes as the body, so it moves exactly like skin. | A new copy of the skin texture with the ink baked in |
 | Lighting | Ink multiplies the lit skin underneath, so shading, shine and shadows stay exactly as they are | Same as the skin |
-| Toggle in game | Each tattoo is its own object, easy to switch on/off | No |
+| Toggle in game | One menu toggle per tattoo, made for you (VRCFury) | No |
 | Head / face | Can continue onto other materials (**Also tattoo on**) | Only the skin material |
 | Quest / Android | Hidden (it uses a custom shader) | Works everywhere |
 
@@ -213,9 +214,10 @@ Everything runs in the Unity editor and takes milliseconds. Only the optional AI
 
 ## Roadmap
 
-- [ ] VRChat Creator Companion listing ("Add repository")
-- [ ] One-click in-game toggles (VRChat menu, via VRCFury / Modular Avatar)
-- [ ] Glowing / AudioLink tattoos
+- [x] VRChat Creator Companion listing
+- [x] One-click in-game toggles (VRCFury)
+- [x] Glowing / AudioLink tattoos
+- [ ] In-game toggles with Modular Avatar
 - [ ] Drag the tattoo directly on the avatar in the Scene view
 - [ ] Presets (sleeve, back piece, band)
 - [ ] Quest-compatible tattoo layer
