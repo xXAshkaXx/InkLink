@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- New glow option **Ignore music (just animate)**: the motion runs on its own (e.g. a band that keeps travelling up), no AudioLink needed. Speed sets how fast. *React to music* is now called **Animate (AudioLink)**.
 - New glow setting **Speed** (0.02-3x): slow the motion down to almost standing still or speed it up, e.g. a lazy *Wave up* (below 1 a glowing band drifts through the tattoo, lit by the beat), a slower radar sweep or a calmer breath.
 
 ## 0.4.1 (2026-12-10)

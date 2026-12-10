@@ -38,6 +38,7 @@ Shader "InkLink/Tattoo Layer"
         [Toggle] _AL ("AudioLink", Float) = 1
         [Enum(Bass,0,Low mid,1,High mid,2,Treble,3)] _ALBand ("Band", Float) = 0
         _ALMode ("Motion (0 Pulse, 1-4 Waves, 5 VU meter, 6 Sparkle, 7 Radar, 8 Strobe glitch, 9 Heartbeat, 10 Breathe, 11 4 bands, 12 Waveform, 13 Strobe)", Range(0,13)) = 0
+        [Toggle] _ALMusic ("Follow the music (off = just animate)", Float) = 1
         _ALSpeed ("Motion speed", Range(0.02, 3)) = 1
         [HideInInspector] _ALFake ("Editor preview clock (0 = off)", Float) = 0
     }
@@ -52,7 +53,7 @@ Shader "InkLink/Tattoo Layer"
         float4 _Tint, _SkinColor, _GlowColor;
         float4 _GlowKey0, _GlowKey1, _GlowKey2, _GlowKey3, _GlowKey4, _GlowKey5, _GlowKey6, _GlowKey7;
         float _Opacity, _FlipX, _Brightness, _EdgeFade;
-        float _Glow, _GlowArea, _GlowKeyCount, _GlowTol, _GlowColorMode, _GlowStrength, _GlowBase, _AL, _ALBand, _ALMode, _ALSpeed, _ALFake;
+        float _Glow, _GlowArea, _GlowKeyCount, _GlowTol, _GlowColorMode, _GlowStrength, _GlowBase, _AL, _ALBand, _ALMode, _ALSpeed, _ALMusic, _ALFake;
 
         // AudioLink: a global 128x64 texture the world sets (point sampled)
         sampler2D _AudioTexture;
@@ -157,8 +158,10 @@ Shader "InkLink/Tattoo Layer"
             }
 
             // ---------- AudioLink access (with a fake 120 BPM beat in the Unity editor preview)
-            bool ALAvailable() { return _AudioTexture_TexelSize.z > 16; }
-            bool Fake() { return !ALAvailable() && _ALFake > 0.5; }
+            bool NoMusic() { return _ALMusic < 0.5; }                                  // "Ignore music": the motion runs on its own clock
+            bool ALAvailable() { return !NoMusic() && _AudioTexture_TexelSize.z > 16; }
+            bool Fake() { return NoMusic() || (!ALAvailable() && _ALFake > 0.5); }
+            float FakeTempo() { return NoMusic() ? (_ALSpeed < 0.01 ? 1 : _ALSpeed) : 1; }  // own beat follows Speed
             float Clock() { return _ALFake > 0.5 ? _ALFake : _Time.y; }
             float4 ALData(float2 xy) { return tex2Dlod(_AudioTexture, float4((floor(xy) + 0.5) * _AudioTexture_TexelSize.xy, 0, 0)); }
             float Hash(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
@@ -171,7 +174,7 @@ Shader "InkLink/Tattoo Layer"
                     float x = min(delay * 60, 126);
                     return lerp(ALData(float2(x, band)).r, ALData(float2(x + 1, band)).r, frac(x));
                 }
-                if (Fake()) return exp(-6 * frac(Clock() * 2 - delay * 0.7 - band * 0.25));
+                if (Fake()) return exp(-6 * frac(Clock() * 2 * FakeTempo() - delay * 0.7 - band * 0.25));
                 return 0;
             }
 
@@ -206,14 +209,14 @@ Shader "InkLink/Tattoo Layer"
             {
                 float sp = _ALSpeed < 0.01 ? 1 : _ALSpeed;                        // 0 = projects from before the Speed setting
                 float m = _ALMode, b = _ALBand, T = Clock() * sp;
-                if (m < 0.5) return Band(b, 0);                                   // Pulse
+                if (m < 0.5) return Band(b, 0);                                   // Pulse (ignoring music: its own beat at Speed)
                 if (m < 4.5)                                                       // Waves
                 {
-                    if (sp >= 1) return Band(b, MotionT(uv) / sp);                 // the music's own history runs through the tattoo
-                    // slower than the music: a glowing band drifts through the tattoo at Speed, lit by the beat
+                    if (sp >= 1 && !NoMusic()) return Band(b, MotionT(uv) / sp);   // the music's own history runs through the tattoo
+                    // slower than the music (or ignoring it): a glowing band drifts through the tattoo at Speed
                     float pos = frac(T * 0.5);
                     float d = abs(MotionT(uv) - pos); d = min(d, 1 - d);
-                    return exp(-d * 9) * (0.25 + Band(b, 0));
+                    return exp(-d * 9) * (NoMusic() ? 1 : 0.25 + Band(b, 0));  // with music each kick lights it up
                 }
                 if (m < 5.5)                                                       // VU meter: fills up with the loudness
                 {

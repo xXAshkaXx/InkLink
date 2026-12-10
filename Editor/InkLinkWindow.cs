@@ -420,10 +420,12 @@ namespace InkLink
                 if (cm != GlowColour.InkColour) Prop(el, "glowColour", cm == GlowColour.Custom ? "Colour" : "Colour (no AudioLink)");
                 Prop(el, "glowStrength", "Strength");
 
-                Prop(el, "audioLink", "React to music (AudioLink)");
+                Prop(el, "audioLink", "Animate (AudioLink)");
                 if (el.FindPropertyRelative("audioLink").boolValue)
                 {
-                    Prop(el, "audioBand", "Band");
+                    Prop(el, "ignoreMusic", "Ignore music (just animate)");
+                    bool noMusic = el.FindPropertyRelative("ignoreMusic").boolValue;
+                    using (new EditorGUI.DisabledScope(noMusic)) Prop(el, "audioBand", "Band");
                     Prop(el, "audioMotion", "Motion");
                     var spd = el.FindPropertyRelative("audioSpeed");
                     if (spd.floatValue <= 0) spd.floatValue = 1;                 // projects saved before the Speed setting
@@ -610,6 +612,7 @@ namespace InkLink
             l.FindPropertyRelative("audioBand").intValue = (int)d.audioBand;
             l.FindPropertyRelative("audioMotion").intValue = (int)d.audioMotion;
             l.FindPropertyRelative("audioSpeed").floatValue = d.audioSpeed;
+            l.FindPropertyRelative("ignoreMusic").boolValue = d.ignoreMusic;
         }
 
         // ---------------------------------------------------------------- logic

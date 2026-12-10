@@ -134,12 +134,14 @@ namespace InkLink
         [Range(0f, 8f)] public float glowStrength = 2f;
         [Tooltip("AudioLink only: how much it glows when the music is quiet (or the world has no AudioLink). 0 = dark between beats.")]
         [Range(0f, 2f)] public float glowBase = 0.15f;
-        [Tooltip("Glow reacts to the music (AudioLink). Off = steady glow.")]
+        [Tooltip("Animate the glow: by default it follows the music (AudioLink). Off = steady glow.")]
         public bool audioLink = true;
         [Tooltip("Which part of the music drives the glow.")]
         public AudioBand audioBand = AudioBand.Bass;
         [Tooltip("How the music moves through the tattoo.")]
         public AudioMotion audioMotion = AudioMotion.Pulse;
+        [Tooltip("Just animate: the motion runs on its own and does not react to the music (works in every world, even without AudioLink). Speed sets how fast.")]
+        public bool ignoreMusic = false;
         [Tooltip("How fast the motion runs: below 1 = slower, down to almost standing still (e.g. a lazy wave), above 1 = faster. Pulse and Waveform just follow the music.")]
         [Range(0.02f, 3f)] public float audioSpeed = 1f;
 

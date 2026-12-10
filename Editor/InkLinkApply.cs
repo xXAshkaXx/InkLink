@@ -147,6 +147,7 @@ namespace InkLink
             m.SetFloat("_AL", l.audioLink ? 1 : 0);
             m.SetFloat("_ALBand", (int)l.audioBand);
             m.SetFloat("_ALMode", (int)l.audioMotion);
+            m.SetFloat("_ALMusic", l.ignoreMusic ? 0 : 1);
             m.SetFloat("_ALSpeed", l.audioSpeed > 0 ? l.audioSpeed : 1);   // 0 = saved before the Speed setting existed
             m.SetFloat("_ALFake", 0);
         }

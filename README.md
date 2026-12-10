@@ -150,9 +150,11 @@ Open **✨ Glow & AudioLink** under the tattoo's settings and tick **Glow**.
 | **Mask** | *Mask image.* A black & white image the same shape as the tattoo: white = glows. |
 | **Glow colour** | *Ink colour* (the tattoo's own colours), *Custom*, *Color Chord* (follows the notes in the music, rainbow) or *World theme* (the world's AudioLink theme colour). |
 | **Strength** | How bright the glow gets. |
-| **React to music (AudioLink)** | Off = steady glow. On = the glow follows the music. |
+| **Animate (AudioLink)** | Off = steady glow. On = the glow moves (with the music by default). |
+| **Ignore music (just animate)** | The motion runs on its own and doesn't react to the music, e.g. a band that keeps travelling up. Works in every world, no AudioLink needed. |
 | **Band** | Which part of the music: *Bass* (kicks), *Low mid*, *High mid*, *Treble* (hi-hats). |
 | **Motion** | *Pulse* (flashes on the beat) · *Wave up / down / sideways / from centre* (the music flows through the tattoo) · *VU meter* (fills up with the loudness, like an equaliser bar) · *Sparkle* (twinkling sparks, more when loud - try Treble) · *Radar sweep* (a beam circles the tattoo) · *Strobe* (the whole glow flashes fast on the hits, like a club strobe) · *Strobe / glitch* (chopped bars on the kick, broken-neon flicker) · *Heartbeat* (tu-dum on every kick) · *Breathe* (slow, works without music) · *4 bands* (bass at the bottom … treble at the top, each zone on its own) · *Waveform* (the real sound wave runs across, like an oscilloscope). |
+| **Speed** | How fast the motion runs: below 1 slower (down to almost standing still), above 1 faster. With *Ignore music* it also sets the tempo of *Pulse*, *Heartbeat*, *Strobe*… |
 | **Glow when quiet** | How much it glows between beats, and in worlds without AudioLink. |
 
 In Unity a fake 120 BPM beat plays on the live preview so you can see the effect; in VRChat the world's AudioLink drives it. No AudioLink in the world = the *Glow when quiet* level, nothing breaks.
