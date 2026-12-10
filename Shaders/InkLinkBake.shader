@@ -23,7 +23,7 @@ Shader "Hidden/InkLink/Bake"
     float3 _Axis;        // unit, "up" direction of the decal along the bone
     float3 _Fwd;         // unit, angle 0 direction around the bone (avatar front)
     float3 _Side;        // unit, angle +90 direction
-    float  _Mode;        // 0 = cylinder wrap, 1 = planar
+    float  _Mode;        // 0 = cylinder wrap, 1 = planar, 2 = conform (sticker coords precomputed per vertex in uv2)
     float  _Center;      // position along the axis (m, from _Origin)
     float  _Angle;       // around the bone (rad)
     float  _Sideways;    // left/right shift on the skin (m, as seen from outside)
@@ -39,8 +39,8 @@ Shader "Hidden/InkLink/Bake"
     float  _Opacity;
     float4 _Tint;
 
-    struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float4 color : COLOR; };
-    struct v2f { float4 pos : SV_POSITION; float3 wpos : TEXCOORD0; float3 wnrm : TEXCOORD1; float mask : TEXCOORD2; };
+    struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float4 color : COLOR; float4 uv2 : TEXCOORD1; };
+    struct v2f { float4 pos : SV_POSITION; float3 wpos : TEXCOORD0; float3 wnrm : TEXCOORD1; float mask : TEXCOORD2; float4 dem : TEXCOORD3; };
 
     float4 UvToClip(float2 uv)
     {
@@ -58,6 +58,7 @@ Shader "Hidden/InkLink/Bake"
         o.wpos = v.vertex.xyz;   // mesh is pre-baked into world space on the CPU
         o.wnrm = v.normal;
         o.mask = v.color.r;
+        o.dem = v.uv2;
         return o;
     }
 
@@ -86,6 +87,16 @@ Shader "Hidden/InkLink/Bake"
         float radial = length(r);
         float y = along - _Center;
 
+        if (_Mode > 1.5)
+        {
+            // conform: sticker coordinates unfolded over the skin on the CPU
+            float2 pc = i.dem.xy;
+            float2 gxc = ddx(pc), gyc = ddy(pc);
+            if (i.dem.w < 0.999) return 0;
+            if (_UseMask > 0.5 && i.mask < 0.5) return 0;
+            if (_MidSide != 0 && _MidSide * dot(i.wpos - _MidPoint, _MidNormal) < 0) return 0;
+            return SampleDecal(pc, gxc, gyc);
+        }
         if (_Mode < 0.5)
         {
             // arc length on the real surface: a thick calf or thigh gets as many centimeters as it really has

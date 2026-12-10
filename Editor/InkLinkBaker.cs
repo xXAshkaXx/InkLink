@@ -21,6 +21,7 @@ namespace InkLink
 
         Mesh _mesh;                 // body baked into world space (rest pose)
         Vector3[] _verts;
+        Vector3[] _nrm;
         int[] _tris;                // triangles of the chosen slot
         Transform[] _boneOwner;     // per renderer bone: humanoid bone transform it belongs to
         BoneWeight[] _weights;
@@ -57,6 +58,7 @@ namespace InkLink
             var m = PickBakeMatrix(bv);
             _verts = bv.Select(v => m.MultiplyPoint3x4(v)).ToArray();
             var nrm = bn.Select(n => m.MultiplyVector(n).normalized).ToArray();
+            _nrm = nrm;
 
             _tris = slots.Where(i => i < src.subMeshCount).SelectMany(i => src.GetTriangles(i)).ToArray();
             _mesh = new Mesh { hideFlags = HideFlags.HideAndDontSave, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
@@ -65,6 +67,8 @@ namespace InkLink
             _mesh.uv = src.uv;
             _mesh.colors32 = new Color32[_verts.Length];
             _mesh.SetTriangles(_tris, 0);
+            _mesh.SetUVs(1, new List<Vector4>(new Vector4[_verts.Length]));
+            BuildWeld();
 
             // map every skinning bone to the humanoid bone it hangs under (twist bones count as their parent limb)
             _humanSet = new HashSet<Transform>();
@@ -390,6 +394,7 @@ namespace InkLink
                 _mat.SetVector("_Fwd", f.fwd);
                 _mat.SetVector("_Side", f.side);
                 _mat.SetFloat("_Mode", (float)l.mode);
+                if (l.mode == InkShape.Conform) _mesh.SetUVs(1, Conform(l, f, _mesh.colors32));
                 // "along" is measured from the bone start; the shader axis is flipped for legs
                 _mat.SetFloat("_Center", l.along * f.length * f.upSign);
                 _mat.SetFloat("_Angle", l.around * Mathf.Deg2Rad);
@@ -462,6 +467,157 @@ namespace InkLink
         {
             foreach (var rt in new[] { _cov, _ink, _ink2, Result }) if (rt) { rt.Release(); Object.DestroyImmediate(rt); }
             _cov = _ink = _ink2 = null; Result = null;
+        }
+
+        // ---------- Conform: discrete exponential map ----------
+        // Spreads 2D "sticker" coordinates outward over the mesh from the tattoo's centre (Dijkstra over the welded
+        // vertex graph, each vertex carrying a tangent frame that is parallel-transported from its parent).
+        // Result: the image follows the skin like a real transfer, with no projection stretching on curves.
+        int[] _weld;            // vertex -> welded vertex (UV seams split vertices; geometry doesn't)
+        Vector3[] _wpos, _wnrm;
+        List<int>[] _adj;
+
+        void BuildWeld()
+        {
+            var map = new Dictionary<Vector3Int, int>();
+            _weld = new int[_verts.Length];
+            var pos = new List<Vector3>(); var nr = new List<Vector3>();
+            for (int i = 0; i < _verts.Length; i++)
+            {
+                var key = Vector3Int.RoundToInt(_verts[i] * 20000f);   // 0.05 mm
+                if (!map.TryGetValue(key, out int id)) { id = pos.Count; map[key] = id; pos.Add(_verts[i]); nr.Add(Vector3.zero); }
+                _weld[i] = id; nr[id] += _nrm[i];
+            }
+            _wpos = pos.ToArray();
+            _wnrm = nr.Select(n => n.sqrMagnitude > 1e-12f ? n.normalized : Vector3.up).ToArray();
+            _adj = new List<int>[_wpos.Length];
+            for (int i = 0; i < _adj.Length; i++) _adj[i] = new List<int>(6);
+            void Link(int a, int b) { if (a != b && !_adj[a].Contains(b)) { _adj[a].Add(b); _adj[b].Add(a); } }
+            for (int t = 0; t < _tris.Length; t += 3)
+            {
+                int a = _weld[_tris[t]], b = _weld[_tris[t + 1]], c = _weld[_tris[t + 2]];
+                Link(a, b); Link(b, c); Link(c, a);
+            }
+        }
+
+        List<Vector4> Conform(InkLayer l, Frame f, Color32[] mask)
+        {
+            int n = _wpos.Length;
+            float ang = l.around * Mathf.Deg2Rad;
+            Vector3 d = Mathf.Cos(ang) * f.fwd + Mathf.Sin(ang) * f.side;
+            Vector3 t = -Mathf.Sin(ang) * f.fwd + Mathf.Cos(ang) * f.side;
+            Vector3 axisU = f.axis * f.upSign;
+            Vector3 c = f.origin + f.axis * (l.along * f.length);
+
+            var ok = new bool[n];
+            bool useMask = l.limitToBodyPart;
+            for (int i = 0; i < _verts.Length; i++)
+                if (!useMask || mask[i].r > 127) ok[_weld[i]] = true;
+
+            // seed: the outermost skin point on the ray from the bone towards "around"
+            int seed = -1; float bestPerp = float.MaxValue;
+            for (int i = 0; i < n; i++)
+            {
+                if (!ok[i]) continue;
+                var r = _wpos[i] - c; float a = Vector3.Dot(r, d);
+                if (a <= 0 || Vector3.Dot(_wnrm[i], d) < 0) continue;
+                float perp = (r - a * d).magnitude;
+                if (perp < bestPerp) { bestPerp = perp; seed = i; }
+            }
+            var outp = new List<Vector4>(new Vector4[_verts.Length]);
+            if (seed < 0) return outp;
+            // among points right on the ray, take the outermost (breast surface, not the chest behind it)
+            float bestOut = float.MinValue; int s2 = seed;
+            for (int i = 0; i < n; i++)
+            {
+                if (!ok[i]) continue;
+                var r = _wpos[i] - c; float a = Vector3.Dot(r, d);
+                if (a <= 0 || Vector3.Dot(_wnrm[i], d) < 0) continue;
+                if ((r - a * d).magnitude < bestPerp + 0.004f && a > bestOut) { bestOut = a; s2 = i; }
+            }
+            seed = s2;
+
+            var e1 = new Vector3[n]; var e2 = new Vector3[n];
+            var uv = new Vector2[n]; var dist = new float[n]; var done = new bool[n]; var par = new int[n];
+            for (int i = 0; i < n; i++) { dist[i] = float.MaxValue; par[i] = -1; }
+            Vector3 n0 = _wnrm[seed];
+            Vector3 up = axisU - n0 * Vector3.Dot(axisU, n0);
+            if (up.sqrMagnitude < 1e-6f) up = Vector3.ProjectOnPlane(avatar.transform.up, n0);
+            up.Normalize();
+            Vector3 right = Vector3.ProjectOnPlane(-t, n0); right -= up * Vector3.Dot(right, up);
+            if (right.sqrMagnitude < 1e-6f) right = Vector3.Cross(up, n0);
+            right.Normalize();
+            e1[seed] = right; e2[seed] = up;
+
+            float maxDist = 0.5f * Mathf.Sqrt(l.WidthMeters * l.WidthMeters + l.HeightMeters * l.HeightMeters)
+                            + Mathf.Abs(l.sidewaysCm) / 100f + 0.02f;
+            var heap = new MinHeap();
+            dist[seed] = 0; heap.Push(0, seed);
+            while (heap.Count > 0)
+            {
+                int q = heap.Pop(out float dq);
+                if (done[q] || dq > dist[q]) continue;
+                done[q] = true;
+                if (q != seed)
+                {
+                    int p0 = par[q];
+                    var rot = Quaternion.FromToRotation(_wnrm[p0], _wnrm[q]);
+                    e1[q] = rot * e1[p0]; e2[q] = rot * e2[p0];
+                    // upwind average over the already-placed neighbours (smoother than a single parent)
+                    Vector2 sum = Vector2.zero; float wsum = 0;
+                    foreach (int p in _adj[q])
+                    {
+                        if (!done[p] || p == q || e1[p] == Vector3.zero) continue;
+                        var v = _wpos[q] - _wpos[p]; float len = v.magnitude;
+                        if (len < 1e-7f) continue;
+                        var vt = Vector3.ProjectOnPlane(v, _wnrm[p]);
+                        if (vt.sqrMagnitude < 1e-12f) continue;
+                        vt = vt.normalized * len;     // keep the true edge length
+                        float w = 1f / (len + 1e-4f);
+                        sum += w * (uv[p] + new Vector2(Vector3.Dot(vt, e1[p]), Vector3.Dot(vt, e2[p])));
+                        wsum += w;
+                    }
+                    uv[q] = wsum > 0 ? sum / wsum : uv[p0];
+                }
+                foreach (int nb in _adj[q])
+                {
+                    if (done[nb] || !ok[nb]) continue;
+                    float nd = dq + (_wpos[nb] - _wpos[q]).magnitude;
+                    if (nd < dist[nb] && nd <= maxDist) { dist[nb] = nd; par[nb] = q; heap.Push(nd, nb); }
+                }
+            }
+            for (int i = 0; i < _verts.Length; i++)
+            {
+                int w = _weld[i];
+                if (done[w]) outp[i] = new Vector4(uv[w].x, uv[w].y, 0, 1);
+            }
+            return outp;
+        }
+
+        sealed class MinHeap
+        {
+            readonly List<float> _k = new List<float>(); readonly List<int> _v = new List<int>();
+            public int Count => _k.Count;
+            public void Push(float k, int v)
+            {
+                _k.Add(k); _v.Add(v); int i = _k.Count - 1;
+                while (i > 0) { int p = (i - 1) >> 1; if (_k[p] <= _k[i]) break; Swap(i, p); i = p; }
+            }
+            public int Pop(out float k)
+            {
+                k = _k[0]; int v = _v[0]; int last = _k.Count - 1;
+                _k[0] = _k[last]; _v[0] = _v[last]; _k.RemoveAt(last); _v.RemoveAt(last);
+                int i = 0;
+                while (true)
+                {
+                    int a = 2 * i + 1, b = a + 1, m = i;
+                    if (a < _k.Count && _k[a] < _k[m]) m = a;
+                    if (b < _k.Count && _k[b] < _k[m]) m = b;
+                    if (m == i) break; Swap(i, m); i = m;
+                }
+                return v;
+            }
+            void Swap(int a, int b) { (_k[a], _k[b]) = (_k[b], _k[a]); (_v[a], _v[b]) = (_v[b], _v[a]); }
         }
 
         public void Dispose()

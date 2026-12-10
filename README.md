@@ -44,6 +44,7 @@ InkLink works out where every pixel of the texture sits on the body in 3D, so:
 | **Shape** | **Wrap**: wraps around the limb (arms, legs, torso bands). **Flat**: a flat sticker from one direction (chest, back, belly). |
 | **Along** | Position along the body part. 0 = start (shoulder, hip, waist), 1 = end (elbow/wrist, knee/ankle). |
 | **Around** | 0° = front, 90° = avatar's right side, 180° = back, −90° = left side. |
+| **Shape** | **Wrap** = around a limb like a bottle label · **Flat** = straight projection · **Conform** = unfolds over the skin like a real transfer, no stretching on curves (breasts, shoulders, butt). |
 | **Left / right** | Slide the tattoo sideways on the skin, in cm. |
 | **Scale** | Makes the whole tattoo bigger/smaller (width and height together). |
 | **Width / Height** | Size on the body in cm. Height 0 = keep the image's proportions. |

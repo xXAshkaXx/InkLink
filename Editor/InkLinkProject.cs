@@ -10,6 +10,8 @@ namespace InkLink
         Wrap = 0,
         [Tooltip("Flat projection from one direction, like a sticker. Best for flat areas (chest, back, belly).")]
         Flat = 1,
+        [Tooltip("Unfolds the image over the skin like a real transfer/sticker: follows curves (breasts, shoulders, butt) without stretching.")]
+        Conform = 2,
     }
 
     /// <summary>One tattoo: an image placed on one body part.</summary>
