@@ -1,0 +1,358 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Networking;
+using Object = UnityEngine.Object;
+
+namespace InkLink
+{
+    /// <summary>
+    /// AI Designer: generates tattoo designs with a local Stable Diffusion server (Forge / AUTOMATIC1111 with --api),
+    /// removes the white background and drops the design straight into Tattoo Studio.
+    /// Runs on your own PC - free, private, no accounts.
+    /// </summary>
+    public class InkLinkAI : EditorWindow
+    {
+        // ---------------------------------------------------------------- styles
+        [Serializable]
+        struct Style { public string name, prompt, extraNegative; }
+
+        static readonly Style[] Styles =
+        {
+            new Style { name = "Traditional (old school)", prompt = "american traditional tattoo flash of {0}, bold black outlines, limited palette of red yellow green and black, solid color fills" },
+            new Style { name = "Neo-traditional", prompt = "neo-traditional tattoo design of {0}, bold outlines, ornate details, rich saturated colors, decorative" },
+            new Style { name = "Blackwork", prompt = "blackwork tattoo design of {0}, solid black ink, high contrast, bold shapes", extraNegative = "color, colorful" },
+            new Style { name = "Fine line", prompt = "fine line tattoo design of {0}, delicate thin black lines, minimalist, elegant", extraNegative = "color, thick lines, shading" },
+            new Style { name = "Japanese (irezumi)", prompt = "japanese irezumi tattoo design of {0}, bold outlines, waves and wind bars, traditional japanese colors" },
+            new Style { name = "Tribal", prompt = "tribal tattoo design of {0}, flowing black tribal shapes, sharp points, symmetrical", extraNegative = "color" },
+            new Style { name = "Graffiti / comic", prompt = "graffiti comic style tattoo design of {0}, thick black outlines, vibrant neon colors, paint splatter, spray paint drips" },
+            new Style { name = "Watercolor", prompt = "watercolor tattoo design of {0}, soft color splashes and drips, thin black linework" },
+            new Style { name = "Biomechanical", prompt = "biomechanical tattoo design of {0}, mechanical parts, pistons and cables, grey shading, 3d effect" },
+            new Style { name = "Dotwork / geometric", prompt = "dotwork geometric tattoo design of {0}, stippling, sacred geometry, black ink", extraNegative = "color" },
+            new Style { name = "Cyberpunk / neon", prompt = "cyberpunk tattoo design of {0}, glowing neon green and magenta lines, circuit patterns, futuristic" },
+            new Style { name = "Lettering", prompt = "tattoo lettering of the words \"{0}\", ornate script calligraphy, black ink", extraNegative = "picture, illustration" },
+            new Style { name = "Custom (prompt as written)", prompt = "{0}" },
+        };
+
+        const string CommonSuffix = ", tattoo flash design, isolated on a plain white background, centered, clean edges, high detail";
+        const string CommonNegative = "photo, photograph, skin, body, person, arm, leg, model, realistic, background scenery, frame, border, " +
+                                      "watermark, signature, text, logo, blurry, low quality, jpeg artifacts, cropped";
+
+        // ---------------------------------------------------------------- settings
+        [SerializeField] string server = "http://127.0.0.1:7860";
+        [SerializeField] int style = 6;
+        [SerializeField] string subject = "";
+        [SerializeField] string negative = "";
+        [SerializeField] int count = 4;
+        [SerializeField] int size = 1024;
+        [SerializeField] int steps = 28;
+        [SerializeField] float cfg = 6f;
+        [SerializeField] int seed = -1;
+        [SerializeField] string lora = "";
+        [SerializeField] float loraWeight = 0.8f;
+        [SerializeField] bool removeBackground = true;
+        [SerializeField] bool showAdvanced;
+
+        string status = "";
+        MessageType statusType = MessageType.None;
+        string modelName;
+        string[] loras = new string[0];
+        readonly List<Texture2D> results = new List<Texture2D>();
+        int selected = -1;
+        UnityWebRequest pending;
+        Action<UnityWebRequest> onDone;
+        double startTime;
+        Vector2 scroll;
+
+        [MenuItem("Tools/InkLink/AI Designer")]
+        public static void Open()
+        {
+            var w = GetWindow<InkLinkAI>("InkLink AI Designer");
+            w.minSize = new Vector2(360, 480);
+            w.CheckServer();
+        }
+
+        void OnDisable()
+        {
+            EditorApplication.update -= Poll;
+            pending?.Abort(); pending?.Dispose(); pending = null;
+            foreach (var t in results) if (t) DestroyImmediate(t);
+            results.Clear();
+        }
+
+        // ---------------------------------------------------------------- GUI
+        void OnGUI()
+        {
+            scroll = EditorGUILayout.BeginScrollView(scroll);
+            EditorGUILayout.Space(4);
+            EditorGUILayout.LabelField("InkLink  ·  AI Designer", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Generates tattoo designs on your own PC with Stable Diffusion (Forge / AUTOMATIC1111, started with --api).", EditorStyles.wordWrappedMiniLabel);
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                server = EditorGUILayout.TextField("Server", server);
+                if (GUILayout.Button("Connect", GUILayout.Width(70))) CheckServer();
+            }
+            if (!string.IsNullOrEmpty(modelName)) EditorGUILayout.LabelField("Model", modelName, EditorStyles.miniLabel);
+
+            EditorGUILayout.Space(6);
+            style = EditorGUILayout.Popup("Style", style, Styles.Select(s => s.name).ToArray());
+            EditorGUILayout.LabelField(Styles[style].name == "Lettering" ? "Text" : "What should it show?");
+            subject = EditorGUILayout.TextArea(subject, EditorStyles.textArea, GUILayout.MinHeight(42));
+
+            if (loras.Length > 0)
+            {
+                var opts = new[] { "(none)" }.Concat(loras).ToArray();
+                int li = Mathf.Max(0, Array.IndexOf(opts, lora));
+                li = EditorGUILayout.Popup(new GUIContent("Style pack (LoRA)", "Extra styles you downloaded (e.g. from Civitai) into the server's models/Lora folder."), li, opts);
+                lora = li == 0 ? "" : opts[li];
+                if (!string.IsNullOrEmpty(lora)) loraWeight = EditorGUILayout.Slider("  Strength", loraWeight, 0.1f, 1.5f);
+            }
+            count = EditorGUILayout.IntSlider("Variants", count, 1, 8);
+            removeBackground = EditorGUILayout.Toggle(new GUIContent("Remove white background", "Turns the white paper into transparency, like a real tattoo stencil."), removeBackground);
+
+            showAdvanced = EditorGUILayout.Foldout(showAdvanced, "Advanced", true);
+            if (showAdvanced)
+            {
+                EditorGUI.indentLevel++;
+                size = EditorGUILayout.IntPopup("Size", size, new[] { "512 (SD 1.5)", "768", "1024 (SDXL)" }, new[] { 512, 768, 1024 });
+                steps = EditorGUILayout.IntSlider("Steps", steps, 10, 60);
+                cfg = EditorGUILayout.Slider("Prompt strength (CFG)", cfg, 2f, 12f);
+                seed = EditorGUILayout.IntField(new GUIContent("Seed", "-1 = random"), seed);
+                EditorGUILayout.LabelField("Avoid (negative prompt)");
+                negative = EditorGUILayout.TextArea(negative, EditorStyles.textArea, GUILayout.MinHeight(30));
+                EditorGUI.indentLevel--;
+            }
+
+            EditorGUILayout.Space(6);
+            using (new EditorGUI.DisabledScope(pending != null || string.IsNullOrWhiteSpace(subject)))
+                if (GUILayout.Button(pending != null ? $"Generating…  {EditorApplication.timeSinceStartup - startTime:0}s" : "✨ Generate", GUILayout.Height(32)))
+                    Generate();
+            if (pending != null && GUILayout.Button("Cancel")) { pending.Abort(); }
+
+            if (!string.IsNullOrEmpty(status)) EditorGUILayout.HelpBox(status, statusType);
+
+            DrawResults();
+            EditorGUILayout.EndScrollView();
+        }
+
+        void DrawResults()
+        {
+            if (results.Count == 0) return;
+            EditorGUILayout.Space(8);
+            EditorGUILayout.LabelField("Pick one", EditorStyles.boldLabel);
+            float w = Mathf.Max(80, (position.width - 40) / 2);
+            for (int i = 0; i < results.Count; i += 2)
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    for (int k = i; k < Mathf.Min(i + 2, results.Count); k++)
+                    {
+                        var rect = GUILayoutUtility.GetRect(w, w, GUILayout.Width(w), GUILayout.Height(w));
+                        EditorGUI.DrawTextureTransparent(rect, results[k], ScaleMode.ScaleToFit);
+                        if (k == selected) Handles.DrawSolidRectangleWithOutline(rect, Color.clear, new Color(0.3f, 1f, 0.4f));
+                        if (Event.current.type == EventType.MouseDown && rect.Contains(Event.current.mousePosition)) { selected = k; Repaint(); }
+                    }
+                }
+            }
+            using (new EditorGUI.DisabledScope(selected < 0 || selected >= results.Count))
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button("➕ Use as tattoo", GUILayout.Height(28))) Use(true);
+                if (GUILayout.Button("Save only", GUILayout.Height(28))) Use(false);
+            }
+        }
+
+        // ---------------------------------------------------------------- server
+        void CheckServer()
+        {
+            Send(UnityWebRequest.Get(server.TrimEnd('/') + "/sdapi/v1/options"), r =>
+            {
+                if (r.result != UnityWebRequest.Result.Success)
+                {
+                    modelName = null;
+                    SetStatus("Can't reach the AI server. Start Forge / AUTOMATIC1111 with the --api option (in webui-user.bat: " +
+                              "set COMMANDLINE_ARGS=--api), wait for \"Running on local URL\", then press Connect.", MessageType.Warning);
+                    return;
+                }
+                var o = JsonUtility.FromJson<Options>(r.downloadHandler.text);
+                modelName = o?.sd_model_checkpoint;
+                SetStatus("Connected ✔", MessageType.Info);
+                Send(UnityWebRequest.Get(server.TrimEnd('/') + "/sdapi/v1/loras"), r2 =>
+                {
+                    if (r2.result != UnityWebRequest.Result.Success) return;
+                    var list = JsonUtility.FromJson<LoraList>("{\"items\":" + r2.downloadHandler.text + "}");
+                    loras = list?.items?.Select(x => x.name).Where(n => !string.IsNullOrEmpty(n)).OrderBy(n => n).ToArray() ?? new string[0];
+                    Repaint();
+                });
+            });
+        }
+
+        void Generate()
+        {
+            var st = Styles[style];
+            string prompt = string.Format(st.prompt, subject.Trim());
+            if (st.prompt != "{0}") prompt += CommonSuffix;
+            if (!string.IsNullOrEmpty(lora)) prompt += $" <lora:{lora}:{loraWeight.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}>";
+            string neg = CommonNegative + (string.IsNullOrEmpty(st.extraNegative) ? "" : ", " + st.extraNegative) +
+                         (string.IsNullOrWhiteSpace(negative) ? "" : ", " + negative.Trim());
+            var req = new Txt2Img
+            {
+                prompt = prompt, negative_prompt = neg, steps = steps, cfg_scale = cfg, width = size, height = size,
+                batch_size = count, n_iter = 1, seed = seed, sampler_name = "DPM++ 2M", scheduler = "Karras"
+            };
+            // fast "turbo / lightning / hyper" models want few steps and a low CFG, otherwise they burn the image
+            string mn = (modelName ?? "").ToLowerInvariant();
+            if (mn.Contains("turbo") || mn.Contains("lightning") || mn.Contains("hyper"))
+            {
+                req.steps = Mathf.Min(steps, 8); req.cfg_scale = Mathf.Min(cfg, 2.5f); req.sampler_name = "DPM++ SDE";
+            }
+            var www = new UnityWebRequest(server.TrimEnd('/') + "/sdapi/v1/txt2img", "POST")
+            {
+                uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(JsonUtility.ToJson(req))),
+                downloadHandler = new DownloadHandlerBuffer(),
+                timeout = 900
+            };
+            www.SetRequestHeader("Content-Type", "application/json");
+            SetStatus("Painting your designs… (the first run after starting the server takes longer)", MessageType.None);
+            Send(www, r =>
+            {
+                if (r.result != UnityWebRequest.Result.Success)
+                {
+                    SetStatus(r.result == UnityWebRequest.Result.ConnectionError
+                        ? "Can't reach the AI server - is it running with --api?"
+                        : $"The AI server said: {r.error}\n{Trim(r.downloadHandler?.text, 300)}", MessageType.Error);
+                    return;
+                }
+                var res = JsonUtility.FromJson<Txt2ImgResult>(r.downloadHandler.text);
+                foreach (var t in results) if (t) DestroyImmediate(t);
+                results.Clear(); selected = -1;
+                foreach (var b64 in res?.images ?? new string[0])
+                {
+                    var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
+                    if (!tex.LoadImage(Convert.FromBase64String(StripDataUrl(b64)))) { DestroyImmediate(tex); continue; }
+                    if (removeBackground) RemoveWhite(tex);
+                    results.Add(tex);
+                }
+                if (results.Count > 0) selected = 0;
+                SetStatus(results.Count > 0 ? $"{results.Count} design(s). Click one, then \"Use as tattoo\"." : "No images came back.", results.Count > 0 ? MessageType.Info : MessageType.Warning);
+            });
+        }
+
+        void Use(bool addToStudio)
+        {
+            var tex = results[selected];
+            var trimmed = Trim(tex);
+            string folder = "Assets/InkLink Tattoos/AI";
+            if (!AssetDatabase.IsValidFolder("Assets/InkLink Tattoos")) AssetDatabase.CreateFolder("Assets", "InkLink Tattoos");
+            if (!AssetDatabase.IsValidFolder(folder)) AssetDatabase.CreateFolder("Assets/InkLink Tattoos", "AI");
+            string slug = new string(subject.Trim().Take(40).Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray()).Trim('_');
+            if (string.IsNullOrEmpty(slug)) slug = "tattoo";
+            string path = AssetDatabase.GenerateUniqueAssetPath($"{folder}/{slug}.png");
+            File.WriteAllBytes(path, trimmed.EncodeToPNG());
+            DestroyImmediate(trimmed);
+            AssetDatabase.ImportAsset(path);
+            if (AssetImporter.GetAtPath(path) is TextureImporter imp)
+            {
+                imp.alphaIsTransparency = true;
+                imp.wrapMode = TextureWrapMode.Clamp;
+                imp.mipmapEnabled = true;
+                imp.anisoLevel = 8;
+                imp.textureCompression = TextureImporterCompression.CompressedHQ;
+                imp.SaveAndReimport();
+            }
+            var asset = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            EditorGUIUtility.PingObject(asset);
+            if (!addToStudio) { SetStatus($"Saved to {path}", MessageType.Info); return; }
+            if (InkLinkWindow.AddTattooImage(asset, slug.Replace('_', ' ')))
+                SetStatus($"Added to Tattoo Studio as a new tattoo ✔  (saved to {path})", MessageType.Info);
+            else
+                SetStatus($"Saved to {path}. Open Tools → InkLink → Tattoo Studio with your avatar to place it.", MessageType.Warning);
+        }
+
+        // ---------------------------------------------------------------- image helpers
+        /// <summary>
+        /// Ink-on-paper unmixing: white becomes transparent, black stays opaque, colours keep their hue.
+        /// alpha = how far the pixel is from white; colour = what the ink must have been to give this pixel over white.
+        /// </summary>
+        public static void RemoveWhite(Texture2D tex)
+        {
+            var px = tex.GetPixels32();
+            for (int i = 0; i < px.Length; i++)
+            {
+                var c = px[i];
+                float r = c.r / 255f, g = c.g / 255f, b = c.b / 255f;
+                float a = 1f - Mathf.Min(r, Mathf.Min(g, b));
+                a = Mathf.Clamp01((a - 0.04f) / 0.96f);       // paper is never perfectly white
+                if (a <= 0.001f) { px[i] = new Color32(0, 0, 0, 0); continue; }
+                float k = 1f - a;
+                px[i] = new Color32(
+                    (byte)(Mathf.Clamp01((r - k) / a) * 255), (byte)(Mathf.Clamp01((g - k) / a) * 255),
+                    (byte)(Mathf.Clamp01((b - k) / a) * 255), (byte)(a * 255));
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+        }
+
+        /// <summary>Crops empty transparent borders (with a small margin) so Width/Height in Studio match the design.</summary>
+        static Texture2D Trim(Texture2D tex)
+        {
+            var px = tex.GetPixels32();
+            int w = tex.width, h = tex.height, x0 = w, y0 = h, x1 = -1, y1 = -1;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    if (px[y * w + x].a > 8) { x0 = Mathf.Min(x0, x); x1 = Mathf.Max(x1, x); y0 = Mathf.Min(y0, y); y1 = Mathf.Max(y1, y); }
+            if (x1 < 0) return Object.Instantiate(tex);
+            int m = Mathf.RoundToInt(Mathf.Max(w, h) * 0.02f);
+            x0 = Mathf.Max(0, x0 - m); y0 = Mathf.Max(0, y0 - m); x1 = Mathf.Min(w - 1, x1 + m); y1 = Mathf.Min(h - 1, y1 + m);
+            var outTex = new Texture2D(x1 - x0 + 1, y1 - y0 + 1, TextureFormat.RGBA32, false);
+            outTex.SetPixels(tex.GetPixels(x0, y0, outTex.width, outTex.height));
+            outTex.Apply();
+            return outTex;
+        }
+
+        static string StripDataUrl(string s) { int i = s.IndexOf(','); return s.StartsWith("data:") && i >= 0 ? s.Substring(i + 1) : s; }
+        static string Trim(string s, int n) => string.IsNullOrEmpty(s) ? "" : s.Length <= n ? s : s.Substring(0, n) + "…";
+
+        void SetStatus(string s, MessageType t) { status = s; statusType = t; Repaint(); }
+
+        // ---------------------------------------------------------------- async plumbing
+        void Send(UnityWebRequest r, Action<UnityWebRequest> done)
+        {
+            if (pending != null) { pending.Abort(); pending.Dispose(); }
+            pending = r; onDone = done; startTime = EditorApplication.timeSinceStartup;
+            r.SendWebRequest();
+            EditorApplication.update -= Poll;
+            EditorApplication.update += Poll;
+        }
+
+        double lastRepaint;
+        void Poll()
+        {
+            if (pending == null) { EditorApplication.update -= Poll; return; }
+            if (EditorApplication.timeSinceStartup - lastRepaint > 0.5) { lastRepaint = EditorApplication.timeSinceStartup; Repaint(); }
+            if (!pending.isDone) return;
+            var r = pending; var cb = onDone; pending = null; onDone = null;
+            EditorApplication.update -= Poll;
+            try { cb?.Invoke(r); }
+            catch (Exception e) { SetStatus(e.Message, MessageType.Error); }
+            finally { r.Dispose(); }
+        }
+
+        // ---------------------------------------------------------------- API types
+        [Serializable] class Txt2Img
+        {
+            public string prompt, negative_prompt, sampler_name, scheduler;
+            public int steps, width, height, batch_size, n_iter, seed;
+            public float cfg_scale;
+        }
+        [Serializable] class Txt2ImgResult { public string[] images; }
+        [Serializable] class Options { public string sd_model_checkpoint; }
+        [Serializable] class LoraItem { public string name; }
+        [Serializable] class LoraList { public LoraItem[] items; }
+    }
+}

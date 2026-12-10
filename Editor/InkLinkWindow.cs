@@ -26,6 +26,24 @@ namespace InkLink
         float sharedUv;
         bool dirty = true;
 
+        /// <summary>Adds a new tattoo with this image to the open Tattoo Studio project (used by the AI Designer).</summary>
+        public static bool AddTattooImage(Texture2D image, string name)
+        {
+            var w = HasOpenInstances<InkLinkWindow>() ? GetWindow<InkLinkWindow>(false, null, false) : null;
+            if (!w || !w.project) return false;
+            Undo.RecordObject(w.project, "InkLink add AI tattoo");
+            var sel = w.project.layers.Count > 0 ? w.project.layers[Mathf.Clamp(w.selectedLayer, 0, w.project.layers.Count - 1)] : null;
+            var l = new InkLayer { name = name, image = image };
+            if (sel != null) { l.bone = sel.bone; l.mode = sel.mode; l.around = sel.around; l.along = sel.along; }   // start where you're working
+            w.project.layers.Add(l);
+            EditorUtility.SetDirty(w.project);
+            w.so?.Update();
+            w.selectedLayer = w.project.layers.Count - 1;
+            w.dirty = true;
+            w.Repaint();
+            return true;
+        }
+
         [MenuItem("Tools/InkLink/Tattoo Studio")]
         public static void Open() => GetWindow<InkLinkWindow>("InkLink").minSize = new Vector2(360, 480);
 
@@ -299,6 +317,7 @@ namespace InkLink
             }
             using (new EditorGUILayout.HorizontalScope())
             {
+                if (GUILayout.Button(new GUIContent("✨ AI", "Open the AI Designer: generate a tattoo design and add it here."), GUILayout.Width(40))) InkLinkAI.Open();
                 if (GUILayout.Button("+ Add tattoo")) { layers.arraySize++; var l = layers.GetArrayElementAtIndex(layers.arraySize - 1); ResetLayer(l, layers.arraySize); selectedLayer = layers.arraySize - 1; }
                 using (new EditorGUI.DisabledScope(layers.arraySize == 0))
                 {
