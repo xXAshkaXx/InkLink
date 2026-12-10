@@ -32,6 +32,8 @@ namespace InkLink
         [Range(1f, 120f)] public float widthCm = 10f;
         [Tooltip("Height in centimeters. 0 = keep the image's aspect ratio.")]
         [Range(0f, 120f)] public float heightCm = 0f;
+        [Tooltip("Makes the whole tattoo bigger or smaller (width and height together). 1 = 100 %.")]
+        [Range(0.1f, 5f)] public float scale = 1f;
         [Tooltip("Rotation on the skin, in degrees.")]
         [Range(-180f, 180f)] public float rotation = 0f;
         public bool mirror = false;
@@ -43,13 +45,15 @@ namespace InkLink
         [Tooltip("Also allow the neighbouring body parts (e.g. knee area for a shin tattoo), so big tattoos can cross joints.")]
         public bool includeNeighbours = true;
 
+        public float WidthMeters => widthCm / 100f * scale;
+
         public float HeightMeters
         {
             get
             {
-                if (heightCm > 0.01f) return heightCm / 100f;
+                if (heightCm > 0.01f) return heightCm / 100f * scale;
                 float aspect = image ? (float)image.height / Mathf.Max(1, image.width) : 1f;
-                return widthCm / 100f * aspect;
+                return widthCm / 100f * aspect * scale;
             }
         }
 

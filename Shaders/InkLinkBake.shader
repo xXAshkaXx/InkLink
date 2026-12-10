@@ -72,8 +72,10 @@ Shader "Hidden/InkLink/Bake"
         p.y = along - _Center;
         if (_Mode < 0.5)
         {
+            // arc length on the real surface: a thick calf or thigh gets as many centimeters as it really has.
+            // (blended with the average radius so bumps like the knee cap don't wobble the image)
             float theta = atan2(dot(r, _Side), dot(r, _Fwd));
-            p.x = -WrapAngle(theta - _Angle) * _Radius;
+            p.x = -WrapAngle(theta - _Angle) * lerp(_Radius, radial, 0.8);
         }
         else
         {

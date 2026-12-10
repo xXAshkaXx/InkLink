@@ -364,10 +364,12 @@ namespace InkLink
                 // "along" is measured from the bone start; the shader axis is flipped for legs
                 _mat.SetFloat("_Center", l.along * f.length * f.upSign);
                 _mat.SetFloat("_Angle", l.around * Mathf.Deg2Rad);
-                _mat.SetVector("_Size", new Vector4(l.widthCm / 100f, l.HeightMeters, 0, 0));
+                _mat.SetVector("_Size", new Vector4(l.WidthMeters, l.HeightMeters, 0, 0));
                 _mat.SetFloat("_Rot", l.rotation * Mathf.Deg2Rad);
                 _mat.SetFloat("_Radius", radius);
-                _mat.SetFloat("_MaxRadius", Mathf.Max(radius * 2.5f, 0.04f));
+                // the bone mask already keeps the tattoo on this body part; the distance limit is only a safety net
+                // for "Only this body part" = off (stops a leg tattoo jumping onto the other leg)
+                _mat.SetFloat("_MaxRadius", l.limitToBodyPart ? 10f : Mathf.Max(radius * 2.5f, 0.04f));
                 _mat.SetFloat("_UseMask", l.limitToBodyPart ? 1 : 0);
                 _mat.SetFloat("_FlipX", l.mirror ? 1 : 0);
                 _mat.SetFloat("_Opacity", l.opacity);

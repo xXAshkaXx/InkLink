@@ -242,7 +242,13 @@ namespace InkLink
         void DrawLayers()
         {
             var layers = so.FindProperty("layers");
-            EditorGUILayout.LabelField("Tattoos", EditorStyles.boldLabel);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField("Tattoos", EditorStyles.boldLabel);
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button(new GUIContent("↶ Back", "Undo the last change (Ctrl+Z)"), GUILayout.Width(70))) { Undo.PerformUndo(); so.Update(); dirty = true; GUIUtility.ExitGUI(); }
+                if (GUILayout.Button(new GUIContent("↷ Forward", "Redo (Ctrl+Y)"), GUILayout.Width(80))) { Undo.PerformRedo(); so.Update(); dirty = true; GUIUtility.ExitGUI(); }
+            }
             using (new EditorGUILayout.HorizontalScope())
             {
                 if (GUILayout.Button("+ Add tattoo")) { layers.arraySize++; var l = layers.GetArrayElementAtIndex(layers.arraySize - 1); ResetLayer(l, layers.arraySize); selectedLayer = layers.arraySize - 1; }
@@ -275,6 +281,7 @@ namespace InkLink
                 Prop(el, "mode", "Shape");
                 Prop(el, "along", "Along (0 = top/start, 1 = end)");
                 Prop(el, "around", "Around (°, 0 = front)");
+                Prop(el, "scale", "Scale (whole tattoo)");
                 Prop(el, "widthCm", "Width (cm)");
                 Prop(el, "heightCm", "Height (cm, 0 = auto)");
                 Prop(el, "rotation", "Rotation (°)");
@@ -304,11 +311,34 @@ namespace InkLink
             }
         }
 
+        static readonly InkLayer Defaults = new InkLayer();
+
+        /// <summary>Property row with a ↺ button that puts this one setting back to its default.</summary>
         static void Prop(SerializedProperty el, string name, string label = null)
         {
             var p = el.FindPropertyRelative(name);
-            if (label == null) EditorGUILayout.PropertyField(p);
-            else EditorGUILayout.PropertyField(p, new GUIContent(label, p.tooltip));
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (label == null) EditorGUILayout.PropertyField(p);
+                else EditorGUILayout.PropertyField(p, new GUIContent(label, p.tooltip));
+                bool resettable = name != "name" && name != "image";
+                using (new EditorGUI.DisabledScope(!resettable))
+                    if (GUILayout.Button(new GUIContent(resettable ? "↺" : "", resettable ? "Reset to default" : ""), GUILayout.Width(22)) && resettable)
+                        ResetField(p, name);
+            }
+        }
+
+        static void ResetField(SerializedProperty p, string name)
+        {
+            var v = typeof(InkLayer).GetField(name).GetValue(Defaults);
+            switch (v)
+            {
+                case float f: p.floatValue = f; break;
+                case bool b: p.boolValue = b; break;
+                case Color c: p.colorValue = c; break;
+                case Enum e: p.intValue = Convert.ToInt32(e); break;
+                case int i: p.intValue = i; break;
+            }
         }
 
         static void ResetLayer(SerializedProperty l, int n)
@@ -322,6 +352,7 @@ namespace InkLink
             l.FindPropertyRelative("along").floatValue = d.along;
             l.FindPropertyRelative("around").floatValue = d.around;
             l.FindPropertyRelative("widthCm").floatValue = d.widthCm;
+            l.FindPropertyRelative("scale").floatValue = d.scale;
             l.FindPropertyRelative("heightCm").floatValue = d.heightCm;
             l.FindPropertyRelative("rotation").floatValue = d.rotation;
             l.FindPropertyRelative("mirror").boolValue = d.mirror;
