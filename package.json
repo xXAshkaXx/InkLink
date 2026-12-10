@@ -9,8 +9,19 @@
     "url": "https://github.com/xXAshkaXx/InkLink"
   },
   "license": "MIT",
-  "keywords": ["vrchat", "avatar", "tattoo", "texture", "decal", "stable-diffusion", "ai"],
+  "keywords": [
+    "vrchat",
+    "avatar",
+    "tattoo",
+    "texture",
+    "decal",
+    "stable-diffusion",
+    "ai"
+  ],
   "vpmDependencies": {},
   "legacyFolders": {},
-  "legacyFiles": {}
+  "legacyFiles": {},
+  "url": "https://github.com/xXAshkaXx/InkLink/releases/download/v0.2.0/dev.inklink.tattoo-0.2.0.zip",
+  "changelogUrl": "https://github.com/xXAshkaXx/InkLink/blob/main/CHANGELOG.md",
+  "documentationUrl": "https://github.com/xXAshkaXx/InkLink#readme"
 }

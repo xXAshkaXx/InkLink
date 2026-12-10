@@ -2,7 +2,7 @@
 
 **Tattoos for any humanoid VRChat avatar, placed on the body instead of on the texture.**
 
-[![Support InkLink on Ko-fi](https://img.shields.io/badge/Support%20InkLink-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/xxashkaxx)
+[![Add to VCC](https://img.shields.io/badge/Add%20to-VCC-2F80ED?logo=unity&logoColor=white)](https://xxashkaxx.github.io/InkLink/) [![Support InkLink on Ko-fi](https://img.shields.io/badge/Support%20InkLink-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/xxashkaxx)
 
 Pick a body part, drop in an image (or let the built-in AI Designer draw one), see it live on your avatar, and apply.
 InkLink knows where every bit of skin sits on the body in 3D, so:
@@ -35,19 +35,23 @@ InkLink knows where every bit of skin sits on the body in 3D, so:
 
 ## Install
 
-Requires **Unity 2022.3** (the VRChat version). VRChat Creator Companion projects work.
+Requires **Unity 2022.3** (the VRChat version).
 
-### Option A: Unity Package Manager (git URL)
+### Option A: VRChat Creator Companion (easiest)
+1. **[➕ Add InkLink to VCC](https://xxashkaxx.github.io/InkLink/)** and click **Add to VCC** on that page. VCC opens and asks to add the repository: click **I Understand, Add Repository**.
+   *Or by hand:* VCC → **Settings → Packages → Add Repository** → paste `https://xxashkaxx.github.io/InkLink/index.json` → **Add**.
+2. In VCC open your avatar project with **Manage Project**, find **InkLink - Avatar Tattoo Tool** in the list and click **+** (add).
+3. Open the project in Unity. You get updates the same way: VCC shows a newer version when one is out.
+
+### Option B: Unity Package Manager (git URL)
 1. Open your avatar project.
 2. **Window → Package Manager → + → Add package from git URL…**
 3. Paste `https://github.com/xXAshkaXx/InkLink.git` and click **Add**.
 
-### Option B: Download
-1. Download the repository as ZIP (green **Code** button → **Download ZIP**).
-2. Unzip it into your project's **`Packages`** folder, so you get `Packages/InkLink/package.json`.
+### Option C: Download
+1. Download `dev.inklink.tattoo-x.y.z.zip` from the [latest release](https://github.com/xXAshkaXx/InkLink/releases/latest).
+2. Make a folder **`Packages/InkLink`** in your project and unzip it there, so you get `Packages/InkLink/package.json`.
 3. Go back to Unity; it imports by itself.
-
-*(A VRChat Creator Companion listing, i.e. "Add repository" in VCC, is planned.)*
 
 ---
 
