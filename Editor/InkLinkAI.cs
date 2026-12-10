@@ -145,6 +145,9 @@ namespace InkLink
             DrawColours();
             EditorGUILayout.LabelField(Styles[style].name == "Lettering" ? "Text" : "What should it show?");
             subject = EditorGUILayout.TextArea(subject, EditorStyles.textArea, GUILayout.MinHeight(42));
+            EditorGUILayout.LabelField(new GUIContent("What should it NOT have? (optional)",
+                "Things you don't want in the design, separated by commas, e.g. \"skulls, blood, text, red\". English works best."));
+            negative = EditorGUILayout.TextArea(negative, EditorStyles.textArea, GUILayout.MinHeight(24));
 
             if (loras.Length > 0)
             {
@@ -167,8 +170,6 @@ namespace InkLink
                 steps = EditorGUILayout.IntSlider("Steps", steps, 10, 60);
                 cfg = EditorGUILayout.Slider("Prompt strength (CFG)", cfg, 2f, 12f);
                 seed = EditorGUILayout.IntField(new GUIContent("Seed", "-1 = random"), seed);
-                EditorGUILayout.LabelField("Avoid (negative prompt)");
-                negative = EditorGUILayout.TextArea(negative, EditorStyles.textArea, GUILayout.MinHeight(30));
                 EditorGUI.indentLevel--;
             }
 
