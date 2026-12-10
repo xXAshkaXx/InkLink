@@ -38,6 +38,7 @@ Shader "InkLink/Tattoo Layer"
         [Toggle] _AL ("AudioLink", Float) = 1
         [Enum(Bass,0,Low mid,1,High mid,2,Treble,3)] _ALBand ("Band", Float) = 0
         _ALMode ("Motion (0 Pulse, 1-4 Waves, 5 VU meter, 6 Sparkle, 7 Radar, 8 Strobe glitch, 9 Heartbeat, 10 Breathe, 11 4 bands, 12 Waveform, 13 Strobe)", Range(0,13)) = 0
+        _ALSpeed ("Motion speed", Range(0.5, 3)) = 1
         [HideInInspector] _ALFake ("Editor preview clock (0 = off)", Float) = 0
     }
     SubShader
@@ -51,7 +52,7 @@ Shader "InkLink/Tattoo Layer"
         float4 _Tint, _SkinColor, _GlowColor;
         float4 _GlowKey0, _GlowKey1, _GlowKey2, _GlowKey3, _GlowKey4, _GlowKey5, _GlowKey6, _GlowKey7;
         float _Opacity, _FlipX, _Brightness, _EdgeFade;
-        float _Glow, _GlowArea, _GlowKeyCount, _GlowTol, _GlowColorMode, _GlowStrength, _GlowBase, _AL, _ALBand, _ALMode, _ALFake;
+        float _Glow, _GlowArea, _GlowKeyCount, _GlowTol, _GlowColorMode, _GlowStrength, _GlowBase, _AL, _ALBand, _ALMode, _ALSpeed, _ALFake;
 
         // AudioLink: a global 128x64 texture the world sets (point sampled)
         sampler2D _AudioTexture;
@@ -167,7 +168,7 @@ Shader "InkLink/Tattoo Layer"
             {
                 if (ALAvailable())
                 {
-                    float x = delay * 60;
+                    float x = min(delay * 60, 126);
                     return lerp(ALData(float2(x, band)).r, ALData(float2(x + 1, band)).r, frac(x));
                 }
                 if (Fake()) return exp(-6 * frac(Clock() * 2 - delay * 0.7 - band * 0.25));
@@ -203,9 +204,10 @@ Shader "InkLink/Tattoo Layer"
             // glow level at this spot for the chosen motion (before Strength / Glow when quiet)
             float Motion(float2 uv)
             {
-                float m = _ALMode, b = _ALBand, T = Clock();
+                float sp = _ALSpeed < 0.01 ? 1 : _ALSpeed;                        // 0 = projects from before the Speed setting
+                float m = _ALMode, b = _ALBand, T = Clock() * sp;
                 if (m < 0.5) return Band(b, 0);                                   // Pulse
-                if (m < 4.5) return Band(b, MotionT(uv));                         // Waves
+                if (m < 4.5) return Band(b, MotionT(uv) / sp);                    // Waves: slower = the tattoo shows a longer piece of the music's history
                 if (m < 5.5)                                                       // VU meter: fills up with the loudness
                 {
                     float v = Smooth(b);
@@ -236,7 +238,7 @@ Shader "InkLink/Tattoo Layer"
                     float neon = step(0.08, Hash(float2(frame, 7.7)));               // a broken neon tube: drops out now and then
                     return max(bars, 0.35 * neon) * neon;
                 }
-                if (m < 9.5) return saturate(Band(b, 0) + 0.7 * Band(b, 0.22));    // Heartbeat: tu-dum from every kick
+                if (m < 9.5) return saturate(Band(b, 0) + 0.7 * Band(b, 0.22 / sp));    // Heartbeat: tu-dum from every kick
                 if (m < 10.5)                                                      // Breathe: slow, even without music
                 {
                     float breath = 0.5 + 0.5 * sin(T * 1.3);

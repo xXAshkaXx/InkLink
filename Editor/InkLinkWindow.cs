@@ -425,6 +425,9 @@ namespace InkLink
                 {
                     Prop(el, "audioBand", "Band");
                     Prop(el, "audioMotion", "Motion");
+                    var spd = el.FindPropertyRelative("audioSpeed");
+                    if (spd.floatValue <= 0) spd.floatValue = 1;                 // projects saved before the Speed setting
+                    Prop(el, "audioSpeed", "Speed");
                     Prop(el, "glowBase", "Glow when quiet");
                     EditorGUILayout.HelpBox("Preview: a fake 120 BPM beat plays on the avatar so you can see the effect. " +
                         "In VRChat the glow follows the world's AudioLink (Bass = kicks, Treble = hi-hats). Worlds without AudioLink show the \"Glow when quiet\" level.", MessageType.None);
@@ -606,6 +609,7 @@ namespace InkLink
             l.FindPropertyRelative("audioLink").boolValue = d.audioLink;
             l.FindPropertyRelative("audioBand").intValue = (int)d.audioBand;
             l.FindPropertyRelative("audioMotion").intValue = (int)d.audioMotion;
+            l.FindPropertyRelative("audioSpeed").floatValue = d.audioSpeed;
         }
 
         // ---------------------------------------------------------------- logic
