@@ -27,6 +27,16 @@ namespace InkLink
         bool dirty = true;
 
         /// <summary>Adds a new tattoo with this image to the open Tattoo Studio project (used by the AI Designer).</summary>
+        internal InkLinkProject Project => project;
+
+        /// <summary>The project was changed from another window (e.g. the colour picker): refresh fields and preview.</summary>
+        internal void ProjectChangedExternally()
+        {
+            so?.Update();
+            dirty = true;
+            Repaint();
+        }
+
         public static bool AddTattooImage(Texture2D image, string name)
         {
             var w = HasOpenInstances<InkLinkWindow>() ? GetWindow<InkLinkWindow>(false, null, false) : null;
@@ -406,6 +416,12 @@ namespace InkLink
             }
         }
 
+        void OpenPicker()
+        {
+            so.ApplyModifiedProperties();
+            InkLinkColourPicker.Open(this, selectedLayer);
+        }
+
         void DrawPickedColours(SerializedProperty el)
         {
             var list = el.FindPropertyRelative("glowPickedColours");
@@ -416,6 +432,10 @@ namespace InkLink
                 float h = Mathf.Min(140, EditorGUIUtility.currentViewWidth - 40);
                 var r = GUILayoutUtility.GetRect(h, h, GUILayout.ExpandWidth(true));
                 EditorGUI.DrawTextureTransparent(r, image, ScaleMode.ScaleToFit);
+                EditorGUIUtility.AddCursorRect(r, MouseCursor.Zoom);
+                if (Event.current.type == EventType.MouseDown && r.Contains(Event.current.mousePosition)) { Event.current.Use(); OpenPicker(); }
+                if (GUILayout.Button(new GUIContent("🔍 Pick colours in a big window", "Opens the image big and zoomable: just click the colours that should glow.")))
+                    OpenPicker();
             }
             int remove = -1;
             for (int i = 0; i < list.arraySize; i++)

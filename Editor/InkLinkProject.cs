@@ -104,7 +104,7 @@ namespace InkLink
         [Tooltip("Which part of the tattoo glows.")]
         public GlowArea glowArea = GlowArea.WholeTattoo;
         [Tooltip("Colours in the tattoo image that should glow. Use the eyedropper to pick them straight from the image.")]
-        public List<Color> glowPickedColours = new List<Color> { Color.red };
+        public List<Color> glowPickedColours = new List<Color>();
         [Tooltip("How close a colour must be to a picked colour to glow. Higher = more shades count.")]
         [Range(0.02f, 1f)] public float glowTolerance = 0.25f;
         [Tooltip("Black & white image the same shape as the tattoo: white = glows.")]
