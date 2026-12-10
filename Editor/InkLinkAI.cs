@@ -57,6 +57,7 @@ namespace InkLink
         [SerializeField] float loraWeight = 0.8f;
         [SerializeField] bool removeBackground = true;
         [SerializeField] bool showAdvanced;
+        [SerializeField] bool showHelp;
 
         string status = "";
         MessageType statusType = MessageType.None;
@@ -92,6 +93,8 @@ namespace InkLink
             EditorGUILayout.Space(4);
             EditorGUILayout.LabelField("InkLink  ·  AI Designer", EditorStyles.boldLabel);
             EditorGUILayout.LabelField("Generates tattoo designs on your own PC with Stable Diffusion (Forge / AUTOMATIC1111, started with --api).", EditorStyles.wordWrappedMiniLabel);
+            showHelp = EditorGUILayout.Foldout(showHelp, "ⓘ  How to use (click me)", true);
+            if (showHelp) DrawHelp();
 
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -141,6 +144,33 @@ namespace InkLink
 
             DrawResults();
             EditorGUILayout.EndScrollView();
+        }
+
+        static GUIStyle _help;
+        void DrawHelp()
+        {
+            _help ??= new GUIStyle(EditorStyles.helpBox) { richText = true, wordWrap = true, fontSize = 11, padding = new RectOffset(8, 8, 6, 6) };
+            GUILayout.Label(
+                "<b>1. Start the AI server</b>\n" +
+                "Run Forge or AUTOMATIC1111 with the <b>--api</b> option (in webui-user.bat: <i>set COMMANDLINE_ARGS=--api</i>). " +
+                "Wait for \"Running on local URL\", pick a model in its Checkpoint list (an SDXL model such as DreamShaper XL works well), then press <b>Connect</b> here.\n\n" +
+                "<b>2. Describe the design - in English</b>\n" +
+                "The AI only understands English. Describe <i>what</i> the tattoo shows, not <i>where</i> it goes: " +
+                "\"dragon wrapped around a sword\", \"skull with roses and lightning\". The <b>Style</b> menu adds the tattoo look for you.\n\n" +
+                "<b>3. The AI draws a flat design - InkLink places it</b>\n" +
+                "Like a tattoo artist's paper stencil, the AI knows nothing about your avatar. Placement, size and wrapping around the body happen in " +
+                "<b>Tattoo Studio</b>. Use <b>Shape: Tall</b> for sleeves, legs and spine pieces, <b>Wide</b> for chest and shoulders.\n\n" +
+                "<b>4. Pick and use</b>\n" +
+                "Click the best variant, then <b>Use as tattoo</b>: the white background is removed, the image is cropped, saved to " +
+                "<i>Assets/InkLink Tattoos/AI</i> and added to Tattoo Studio as a new tattoo on the body part you are working on.\n\n" +
+                "<b>5. Place it in Tattoo Studio</b>\n" +
+                "Body part + Shape (<b>Wrap</b> for arms/legs, <b>Conform</b> for chest, back, butt), then Along / Around / Scale / Rotation. " +
+                "Turn on <b>Tattoo layer</b> for the sharpest result, then <b>Apply</b>.\n\n" +
+                "<b>Tips</b>\n" +
+                "• Big pieces (leg → body → arm): generate 2-3 parts and join them as separate tattoos - real artists do the same.\n" +
+                "• Start with 2 variants - the first run after starting the server is slow.\n" +
+                "• Extra styles: put LoRA files (e.g. from Civitai) into the server's <i>models/Lora</i> folder, press Connect, choose them in <b>Style pack</b>.\n" +
+                "• Don't like the colours? <b>Blackwork</b> or <b>Fine line</b> give black-only designs; Tint and Brightness in Studio fine-tune.", _help);
         }
 
         void DrawResults()

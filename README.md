@@ -106,3 +106,16 @@ Contributions welcome: open an issue or pull request.
 ## License
 
 [MIT](LICENSE)
+
+
+## AI Designer (optional)
+
+Generate tattoo designs on your own PC - free, private, no account.
+
+1. Install [Stable Diffusion WebUI Forge](https://github.com/lllyasviel/stable-diffusion-webui-forge) or AUTOMATIC1111 and start it with `--api` (in `webui-user.bat`: `set COMMANDLINE_ARGS=--api`). Pick an SDXL model in its Checkpoint list.
+2. In Unity: **Tools → InkLink → AI Designer** (or the **✨ AI** button in Tattoo Studio) → **Connect**.
+3. Choose a **Style**, describe the design **in English** (what it shows, not where it goes), pick **Shape** (Tall for sleeves/legs/spine, Wide for chest), **Generate**.
+4. Click the best variant → **Use as tattoo**. The white background is removed, the image is cropped, saved to `Assets/InkLink Tattoos/AI` and added to Tattoo Studio, ready to place.
+
+The AI draws a flat design like a tattoo artist's stencil - InkLink does the placing and wrapping. For big pieces, generate 2-3 parts and join them.
+Extra styles: drop LoRA files into the server's `models/Lora` folder and choose them under **Style pack**.
