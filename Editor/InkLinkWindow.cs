@@ -148,7 +148,14 @@ namespace InkLink
         {
             scroll = EditorGUILayout.BeginScrollView(scroll);
             EditorGUILayout.Space(4);
-            EditorGUILayout.LabelField("InkLink  ·  tattoo studio", EditorStyles.boldLabel);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField("InkLink  ·  tattoo studio", EditorStyles.boldLabel);
+                if (GUILayout.Button(new GUIContent("☕ Support", "InkLink is free. Buy the creator a coffee on Ko-fi."), EditorStyles.miniButton, GUILayout.Width(70)))
+                    Application.OpenURL("https://ko-fi.com/xxashkaxx");
+                if (GUILayout.Button(new GUIContent("?", "Open the InkLink guide on GitHub"), EditorStyles.miniButton, GUILayout.Width(22)))
+                    Application.OpenURL("https://github.com/xXAshkaXx/InkLink#readme");
+            }
 
             EditorGUI.BeginChangeCheck();
             avatar = (Animator)EditorGUILayout.ObjectField(new GUIContent("Avatar", "The avatar root (needs a Humanoid rig)."), avatar, typeof(Animator), true);

@@ -2,6 +2,8 @@
 
 **Tattoos for any humanoid VRChat avatar, placed on the body instead of on the texture.**
 
+[![Support InkLink on Ko-fi](https://img.shields.io/badge/Support%20InkLink-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/xxashkaxx)
+
 Pick a body part, drop in an image (or let the built-in AI Designer draw one), see it live on your avatar, and apply.
 InkLink knows where every bit of skin sits on the body in 3D, so:
 
@@ -195,6 +197,10 @@ Everything runs in the Unity editor and takes milliseconds. Only the optional AI
 Found a bug or have an idea? **[Open an issue](../../issues/new/choose)**. There are short forms for bug reports and ideas.
 Show off your tattoos and share tips in **[Discussions](../../discussions)**.
 Screenshots help a lot: include your avatar's name, the **Body part** and **Shape** you used.
+
+## Support
+
+InkLink is free and open source. If it saved you time or made your avatar look awesome, you can buy the creator a coffee on **[Ko-fi](https://ko-fi.com/xxashkaxx)** ☕ It helps keep InkLink free and updated.
 
 ## Credits
 
