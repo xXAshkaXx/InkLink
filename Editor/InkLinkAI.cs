@@ -49,6 +49,7 @@ namespace InkLink
         [SerializeField] string negative = "";
         [SerializeField] int count = 4;
         [SerializeField] int size = 1024;
+        [SerializeField] int aspect = 0;   // 0 square, 1 tall, 2 wide
         [SerializeField] int steps = 28;
         [SerializeField] float cfg = 6f;
         [SerializeField] int seed = -1;
@@ -112,6 +113,8 @@ namespace InkLink
                 lora = li == 0 ? "" : opts[li];
                 if (!string.IsNullOrEmpty(lora)) loraWeight = EditorGUILayout.Slider("  Strength", loraWeight, 0.1f, 1.5f);
             }
+            aspect = EditorGUILayout.Popup(new GUIContent("Shape", "Tall for long pieces (arm/leg sleeves, spine, a dragon down the body), wide for chest/back pieces."),
+                aspect, new[] { "Square", "Tall (sleeve / spine / long piece)", "Wide (chest / shoulders)" });
             count = EditorGUILayout.IntSlider("Variants", count, 1, 8);
             removeBackground = EditorGUILayout.Toggle(new GUIContent("Remove white background", "Turns the white paper into transparency, like a real tattoo stencil."), removeBackground);
 
@@ -205,6 +208,14 @@ namespace InkLink
                 prompt = prompt, negative_prompt = neg, steps = steps, cfg_scale = cfg, width = size, height = size,
                 batch_size = count, n_iter = 1, seed = seed, sampler_name = "DPM++ 2M", scheduler = "Karras"
             };
+            // same pixel count, different shape (SDXL-friendly sizes, multiples of 64)
+            if (aspect != 0)
+            {
+                int longSide = Mathf.RoundToInt(size * 1.1875f / 64f) * 64, shortSide = Mathf.RoundToInt(size * 0.8125f / 64f) * 64;
+                req.width = aspect == 1 ? shortSide : longSide; req.height = aspect == 1 ? longSide : shortSide;
+            }
+            if (aspect == 1) req.prompt += ", tall vertical composition";
+            if (aspect == 2) req.prompt += ", wide horizontal composition";
             // fast "turbo / lightning / hyper" models want few steps and a low CFG, otherwise they burn the image
             string mn = (modelName ?? "").ToLowerInvariant();
             if (mn.Contains("turbo") || mn.Contains("lightning") || mn.Contains("hyper"))
