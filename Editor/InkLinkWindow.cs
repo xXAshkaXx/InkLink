@@ -679,8 +679,13 @@ namespace InkLink
             previewGo.transform.localRotation = body.transform.localRotation;
             previewGo.transform.localScale = body.transform.localScale;
             previewSmr.bones = body.bones; previewSmr.rootBone = body.rootBone; previewSmr.localBounds = body.localBounds;
-            if (previewMesh) DestroyImmediate(previewMesh);
-            previewMesh = mesh; previewSmr.sharedMesh = mesh;
+            // swap the mesh first, then free the old one: destroying a mesh the renderer still uses
+            // makes Unity stop drawing it ("does not match the expected mesh data size and vertex stride")
+            var oldMesh = previewMesh;
+            previewSmr.sharedMesh = null;
+            previewSmr.sharedMesh = mesh;
+            previewMesh = mesh;
+            if (oldMesh) DestroyImmediate(oldMesh);
             for (int i = 0; i < mesh.blendShapeCount && i < body.sharedMesh.blendShapeCount; i++)
                 previewSmr.SetBlendShapeWeight(i, body.GetBlendShapeWeight(i));
             var shader = Shader.Find("InkLink/Tattoo Layer");
