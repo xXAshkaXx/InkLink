@@ -51,7 +51,7 @@ namespace InkLink
             foreach (var prop in project.originalMaterial.GetTexturePropertyNames())
             {
                 if (prop == project.textureProperty || !outMat.HasProperty(prop)) continue;
-                outMat.SetTexture(prop, project.hiddenProperties.Contains(prop) ? null : project.originalMaterial.GetTexture(prop));
+                outMat.SetTexture(prop, project.hiddenProperties.Contains(prop) ? OffTexture(project.originalMaterial, prop) : project.originalMaterial.GetTexture(prop));
             }
             EditorUtility.SetDirty(outMat);
 
@@ -69,6 +69,19 @@ namespace InkLink
             else RemoveTattooLayer(body);
             Debug.Log($"[InkLink] Applied {project.layers.Count(l => l.enabled && l.image)} tattoo(s) → {texPath}");
             return texPath;
+        }
+
+        const string TexDir = "Packages/dev.inklink.tattoo/Textures/";
+
+        /// <summary>
+        /// What a switched-off skin layer gets: black (masks, decals, matcaps = "nothing here") or a flat normal.
+        /// Never empty: shaders like Poiyomi treat an empty mask as WHITE, which spreads the masked effect over the whole skin.
+        /// </summary>
+        static Texture OffTexture(Material m, string prop)
+        {
+            var t = AssetDatabase.LoadAssetAtPath<Texture2D>(TexDir + (LooksLikeNormal(m, prop) ? "InkLink Flat Normal.png" : "InkLink Off.png"));
+            if (!t) Debug.LogWarning($"[InkLink] Missing {TexDir} textures - '{prop}' is left empty (reinstall InkLink).");
+            return t;
         }
 
         /// <summary>Extra texture layers on the skin material that could hide or clash with new tattoos.</summary>

@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Fix: skin layers switched off in **Old skin layers** were left empty on the saved material. Poiyomi reads an empty mask as white, so a masked effect (e.g. an old tattoo's colour/glow) spread over the whole skin in game (red/shiny skin). They now get a black texture (or a flat normal map), like the editor preview.
+
 ## 0.4.0 (2026-12-10)
 - **In-game menu toggles** (Tattoo layer + VRCFury): Apply adds a menu toggle for every tattoo, named like the tattoo, on by default and saved; glowing tattoos also get a "glow off" toggle. Choose the menu folder.
 - New glow motion **Strobe**: classic club strobe, the whole glow flashes fast while the band hits
