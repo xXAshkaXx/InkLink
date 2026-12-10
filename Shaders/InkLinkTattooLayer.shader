@@ -37,7 +37,7 @@ Shader "InkLink/Tattoo Layer"
         _GlowBase ("Glow when quiet", Range(0,2)) = 0.15
         [Toggle] _AL ("AudioLink", Float) = 1
         [Enum(Bass,0,Low mid,1,High mid,2,Treble,3)] _ALBand ("Band", Float) = 0
-        _ALMode ("Motion (0 Pulse, 1-4 Waves, 5 VU meter, 6 Sparkle, 7 Radar, 8 Strobe, 9 Heartbeat, 10 Breathe, 11 4 bands, 12 Waveform)", Range(0,12)) = 0
+        _ALMode ("Motion (0 Pulse, 1-4 Waves, 5 VU meter, 6 Sparkle, 7 Radar, 8 Strobe, 9 Heartbeat, 10 Breathe, 11 4 bands, 12 Waveform, 13 Strobe)", Range(0,13)) = 0
         [HideInInspector] _ALFake ("Editor preview clock (0 = off)", Float) = 0
     }
     SubShader
@@ -243,6 +243,12 @@ Shader "InkLink/Tattoo Layer"
                     return breath * breath * (0.7 + 0.6 * Smooth(b));
                 }
                 if (m < 11.5) return Band(clamp(floor(uv.y * 4), 0, 3), 0);       // 4 bands: bass at the bottom ... treble at the top
+                if (m > 12.5)                                                      // Strobe: the whole glow flashes fast while the band hits
+                {
+                    float a = Band(b, 0);
+                    float flash = step(0.5, frac(T * 12));
+                    return flash * smoothstep(0.2, 0.45, a) * (0.7 + 0.6 * a);
+                }
                 // Waveform: the real sound wave runs across the tattoo like an oscilloscope
                 float w = Waveform(uv.x);
                 float dist = abs(uv.y - (0.5 + w * 0.45));

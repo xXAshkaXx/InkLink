@@ -56,6 +56,8 @@ namespace InkLink
         Sparkle = 6,
         [Tooltip("A beam sweeps round the tattoo's centre like a radar, brighter on the beat.")]
         RadarSweep = 7,
+        [Tooltip("Classic strobe: the whole glow flashes fast while the band hits (club strobe light).")]
+        Strobe = 13,
         [Tooltip("Rave strobe: chopped bars on the kick and a flickering, broken-neon look.")]
         StrobeGlitch = 8,
         [Tooltip("A double pulse (tu-dum) from every kick.")]
