@@ -401,6 +401,11 @@ namespace InkLink
                 // for "Only this body part" = off (stops a leg tattoo jumping onto the other leg)
                 _mat.SetFloat("_MaxRadius", l.limitToBodyPart ? 10f : Mathf.Max(radius * 2.5f, 0.04f));
                 _mat.SetFloat("_UseMask", l.limitToBodyPart ? 1 : 0);
+                var hips = avatar.GetBoneTransform(HumanBodyBones.Hips);
+                string bn = l.bone.ToString();
+                _mat.SetVector("_MidPoint", hips ? hips.position : avatar.transform.position);
+                _mat.SetVector("_MidNormal", avatar.transform.right);
+                _mat.SetFloat("_MidSide", bn.StartsWith("Left") ? -1f : bn.StartsWith("Right") ? 1f : 0f);
                 _mat.SetFloat("_FlipX", l.mirror ? 1 : 0);
                 _mat.SetFloat("_Opacity", l.opacity);
                 _mat.SetColor("_Tint", l.tint);

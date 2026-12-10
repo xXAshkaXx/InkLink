@@ -32,6 +32,9 @@ Shader "Hidden/InkLink/Bake"
     float  _Radius;      // limb radius used to turn angles into meters
     float  _MaxRadius;   // ignore surface farther than this from the axis
     float  _UseMask;     // 1 = only vertices weighted to the chosen bone(s)
+    float3 _MidPoint;    // a point on the body's centre plane (hips)
+    float3 _MidNormal;   // avatar's right direction
+    float  _MidSide;     // +1 = right limb, -1 = left limb, 0 = centre body part (no clipping)
     float  _FlipX;
     float  _Opacity;
     float4 _Tint;
@@ -96,6 +99,8 @@ Shader "Hidden/InkLink/Bake"
             if (abs(gx.x) > circ * 0.25) gx.x -= sign(gx.x) * circ;
             if (abs(gy.x) > circ * 0.25) gy.x -= sign(gy.x) * circ;
             if ((_UseMask > 0.5 && i.mask < 0.5) || radial > _MaxRadius) return 0;
+            // a left/right limb tattoo never crosses the body's centre line (e.g. between the legs)
+            if (_MidSide != 0 && _MidSide * dot(i.wpos - _MidPoint, _MidNormal) < 0) return 0;
             // a tattoo wider than the limb keeps wrapping and overlaps itself, like a long sticker round a bottle:
             // each extra turn is drawn on top of the previous one
             float4 acc = 0;
@@ -113,6 +118,7 @@ Shader "Hidden/InkLink/Bake"
             float x = -dot(r, t);
             float2 gx = float2(ddx(x), ddx(y)), gy = float2(ddy(x), ddy(y));
             if ((_UseMask > 0.5 && i.mask < 0.5) || radial > _MaxRadius) return 0;
+            if (_MidSide != 0 && _MidSide * dot(i.wpos - _MidPoint, _MidNormal) < 0) return 0;
             if (dot(r, d) <= 0 || dot(normalize(i.wnrm), d) < 0.15) return 0;
             return SampleDecal(float2(x, y), gx, gy);
         }
