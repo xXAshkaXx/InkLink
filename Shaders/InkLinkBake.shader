@@ -26,6 +26,7 @@ Shader "Hidden/InkLink/Bake"
     float  _Mode;        // 0 = cylinder wrap, 1 = planar
     float  _Center;      // position along the axis (m, from _Origin)
     float  _Angle;       // around the bone (rad)
+    float  _Sideways;    // left/right shift on the skin (m, as seen from outside)
     float2 _Size;        // width, height (m)
     float  _Rot;         // in-plane rotation (rad)
     float  _Radius;      // limb radius used to turn angles into meters
@@ -64,6 +65,7 @@ Shader "Hidden/InkLink/Bake"
     {
         float s = sin(_Rot), c = cos(_Rot);
         float2x2 R = float2x2(c, s, -s, c);
+        p.x -= _Sideways;
         float2 uv = mul(R, p) / _Size + 0.5;
         float2 dx = mul(R, gx) / _Size, dy = mul(R, gy) / _Size;
         if (_FlipX > 0.5) { uv.x = 1 - uv.x; dx.x = -dx.x; dy.x = -dy.x; }

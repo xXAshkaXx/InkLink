@@ -28,6 +28,8 @@ namespace InkLink
         [Range(-0.25f, 1.25f)] public float along = 0.5f;
         [Tooltip("Where around the body part, in degrees. 0 = front, 90 = avatar's right side, 180 = back, -90 = left side.")]
         [Range(-180f, 180f)] public float around = 0f;
+        [Tooltip("Slide the tattoo left or right on the skin, in centimeters (as you look at it). Works with both shapes.")]
+        [Range(-60f, 60f)] public float sidewaysCm = 0f;
         [Tooltip("Size on the body, in centimeters (width). Height follows the image's aspect ratio unless set below.")]
         [Range(1f, 120f)] public float widthCm = 10f;
         [Tooltip("Height in centimeters. 0 = keep the image's aspect ratio.")]

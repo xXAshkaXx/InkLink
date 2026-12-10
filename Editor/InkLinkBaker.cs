@@ -364,6 +364,7 @@ namespace InkLink
                 // "along" is measured from the bone start; the shader axis is flipped for legs
                 _mat.SetFloat("_Center", l.along * f.length * f.upSign);
                 _mat.SetFloat("_Angle", l.around * Mathf.Deg2Rad);
+                _mat.SetFloat("_Sideways", l.sidewaysCm / 100f);
                 _mat.SetVector("_Size", new Vector4(l.WidthMeters, l.HeightMeters, 0, 0));
                 _mat.SetFloat("_Rot", l.rotation * Mathf.Deg2Rad);
                 _mat.SetFloat("_Radius", radius);
