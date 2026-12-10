@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Wrap shape: **Fill all around**: the image goes exactly once round the limb at every height, so a thigh that gets thicker towards the hip has no gap/straight edge.
+
 ## 0.5.0 (2026-12-10)
 - **Overlapping tattoos**: the lower one in the list is on top and now *covers* the tattoos under it on the Tattoo layer (before, both showed through each other). New ▲ ▼ buttons to change the order.
 - **⇄ Copy to the other arm/leg (mirrored)** for arm and leg tattoos: a matching pair in one click.

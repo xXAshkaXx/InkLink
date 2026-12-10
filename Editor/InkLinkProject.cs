@@ -148,6 +148,8 @@ namespace InkLink
         [Range(0f, 40f)] public float edgeFade = 0f;
         [Tooltip("Wrap shape only: a tattoo wider than the limb/body keeps wrapping round and overlaps itself (no seam). Off = one turn only; the ends meet at a seam.")]
         public bool keepWrapping = true;
+        [Tooltip("Wrap shape only: the image goes exactly once all the way round at every height, so a limb that gets thicker (thigh near the hip, calf) has no gap. The width then only matters for the auto height.")]
+        public bool fillAround = false;
 
         [Tooltip("Only paint skin that moves with this body part (and its neighbours). Stops a leg tattoo leaking onto the other leg or the hands.")]
         public bool limitToBodyPart = true;

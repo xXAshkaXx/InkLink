@@ -424,7 +424,8 @@ namespace InkLink
                 _mat.SetFloat("_Opacity", l.opacity);
                 _mat.SetFloat("_Brightness", l.brightness);
                 _mat.SetFloat("_EdgeFade", l.edgeFade / 100f);
-                _mat.SetFloat("_Turns", l.keepWrapping ? 2f : 0f);
+                _mat.SetFloat("_Turns", l.keepWrapping && !l.fillAround ? 2f : 0f);
+                _mat.SetFloat("_Fill", l.fillAround ? 1f : 0f);
                 _mat.SetColor("_Tint", l.tint);
                 DrawUV(_ink, 0, null);
             }
@@ -526,7 +527,7 @@ namespace InkLink
                     }
                     float minX = Mathf.Min(ua.x, Mathf.Min(ub.x, uc.x)), maxX = Mathf.Max(ua.x, Mathf.Max(ub.x, uc.x));
                     float minY = Mathf.Min(ua.y, Mathf.Min(ub.y, uc.y)), maxY = Mathf.Max(ua.y, Mathf.Max(ub.y, uc.y));
-                    Vector2 turn = _wrapShift != null && l.keepWrapping ? _wrapShift[a] : Vector2.zero;
+                    Vector2 turn = _wrapShift != null && l.keepWrapping && !l.fillAround ? _wrapShift[a] : Vector2.zero;
                     bool hit = false;
                     for (int k = -2; k <= 2 && !hit; k++)
                     {
@@ -545,7 +546,7 @@ namespace InkLink
                             var n0 = mn != null && mn.Length > vi ? mn[vi] : Vector3.zero;
                             tris.Add(verts.Count);
                             verts.Add(mv[vi] + n0 * push); norms.Add(n0); uv0.Add(tuv[corner++]); uv1.Add(muv[vi]);
-                            uv2.Add(_wrapShift != null && l.keepWrapping ? _wrapShift[vi] : Vector2.zero);
+                            uv2.Add(_wrapShift != null && l.keepWrapping && !l.fillAround ? _wrapShift[vi] : Vector2.zero);
                             weights.Add(bw.Length > vi ? bw[vi] : default); srcIndex.Add(vi);
                             continue;
                         }
@@ -555,7 +556,7 @@ namespace InkLink
                             var n = mn != null && mn.Length > vi ? mn[vi] : Vector3.zero;
                             verts.Add(mv[vi] + n * push); norms.Add(n);
                             uv0.Add(duv[vi]); uv1.Add(muv[vi]);
-                            uv2.Add(_wrapShift != null && l.keepWrapping ? _wrapShift[vi] : Vector2.zero);
+                            uv2.Add(_wrapShift != null && l.keepWrapping && !l.fillAround ? _wrapShift[vi] : Vector2.zero);
                             weights.Add(bw.Length > vi ? bw[vi] : default);
                             srcIndex.Add(vi);
                         }
@@ -676,7 +677,7 @@ namespace InkLink
                 }
                 else if (l.mode == InkShape.Wrap)
                 {
-                    float rr = Mathf.Lerp(radius, radial, 0.8f);
+                    float rr = l.fillAround ? W / (2 * Mathf.PI) : Mathf.Lerp(radius, radial, 0.8f);   // fill: one turn = the image width
                     float theta = Mathf.Atan2(Vector3.Dot(r, f.side), Vector3.Dot(r, f.fwd)) - ang;
                     theta -= 2 * Mathf.PI * Mathf.Floor((theta + Mathf.PI) / (2 * Mathf.PI));
                     p = new Vector2(-theta * rr, along - center);

@@ -40,6 +40,7 @@ Shader "Hidden/InkLink/Bake"
     float  _Opacity;
     float  _Brightness;
     float  _EdgeFade;
+    float  _Fill;        // 1 = the image goes exactly once around at every height (no gap on thicker parts)
     float  _Turns;       // extra turns drawn on each side for wide wraps (0 = single turn)    // 0..0.4 of the width
     float4 _Tint;
 
@@ -108,7 +109,7 @@ Shader "Hidden/InkLink/Bake"
         {
             // arc length on the real surface: a thick calf or thigh gets as many centimeters as it really has
             // (blended with the average radius so bumps like the knee cap don't wobble the image)
-            float rr = lerp(_Radius, radial, 0.8);
+            float rr = _Fill > 0.5 ? _Size.x / 6.2831853 : lerp(_Radius, radial, 0.8);
             float theta = WrapAngle(atan2(dot(r, _Side), dot(r, _Fwd)) - _Angle);
             float x = -theta * rr;
             float circ = 6.2831853 * rr;
