@@ -31,13 +31,13 @@ namespace InkLink
         [Tooltip("Where around the body part, in degrees. 0 = front, 90 = avatar's right side, 180 = back, -90 = left side.")]
         [Range(-180f, 180f)] public float around = 0f;
         [Tooltip("Slide the tattoo left or right on the skin, in centimeters (as you look at it). Works with both shapes.")]
-        [Range(-60f, 60f)] public float sidewaysCm = 0f;
+        [Range(-100f, 100f)] public float sidewaysCm = 0f;
         [Tooltip("Size on the body, in centimeters (width). Height follows the image's aspect ratio unless set below.")]
-        [Range(1f, 120f)] public float widthCm = 10f;
+        [Range(1f, 200f)] public float widthCm = 10f;
         [Tooltip("Height in centimeters. 0 = keep the image's aspect ratio.")]
-        [Range(0f, 120f)] public float heightCm = 0f;
+        [Range(0f, 200f)] public float heightCm = 0f;
         [Tooltip("Makes the whole tattoo bigger or smaller (width and height together). 1 = 100 %.")]
-        [Range(0.1f, 5f)] public float scale = 1f;
+        [Range(0.1f, 15f)] public float scale = 1f;
         [Tooltip("Rotation on the skin, in degrees.")]
         [Range(-180f, 180f)] public float rotation = 0f;
         public bool mirror = false;
@@ -49,8 +49,8 @@ namespace InkLink
         [Tooltip("Only paint skin that moves with this body part (and its neighbours). Stops a leg tattoo leaking onto the other leg or the hands.")]
         public bool limitToBodyPart = true;
         [Tooltip("How far a big tattoo may spread onto nearby body parts: 0 = only this part, 1 = the next part (e.g. knee/thigh for a shin), " +
-                 "2 = two parts away (up to the hip), 3 = three. Never crosses to the other arm/leg.")]
-        [Range(0, 3)] public int spread = 1;
+                 "2 = two parts away (up to the hip), 3-4 = further. 5 = WHOLE BODY (the tattoo may cover the entire avatar). Below 5 it never crosses to the other arm/leg.")]
+        [Range(0, 5)] public int spread = 1;
         [Tooltip("Left/right arm or leg tattoos stop at the body's centre line (e.g. between the legs). Off = the tattoo flows naturally, but can creep a little onto the other side in the crotch/armpit area.")]
         public bool stopAtCentre = false;
 

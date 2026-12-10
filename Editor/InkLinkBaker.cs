@@ -249,6 +249,7 @@ namespace InkLink
             if (!start) return set;
             string side = l.bone.ToString().StartsWith("Left") ? "Left" : l.bone.ToString().StartsWith("Right") ? "Right" : null;
             string other = side == "Left" ? "Right" : side == "Right" ? "Left" : null;
+            if (l.spread >= 5) { foreach (var h in _humanSet) set.Add(h); set.Add(start); return set; }   // whole body
             var frontier = new List<Transform> { start };
             set.Add(start);
             for (int depth = 0; depth < l.spread; depth++)
