@@ -118,7 +118,27 @@ namespace InkLink
             m.SetFloat("_Brightness", l.brightness);
             m.SetFloat("_EdgeFade", l.edgeFade / 100f);
             m.SetFloat("_FlipX", l.mirror ? 1 : 0);
+
+            // glow & AudioLink
+            m.SetFloat("_Glow", l.glow ? 1 : 0);
+            m.SetFloat("_GlowArea", (int)l.glowArea);
+            var keys = l.glowPickedColours ?? new List<Color>();
+            m.SetFloat("_GlowKeyCount", Mathf.Min(keys.Count, MaxGlowColours));
+            for (int i = 0; i < MaxGlowColours; i++) m.SetColor("_GlowKey" + i, i < keys.Count ? keys[i] : Color.black);
+            m.SetFloat("_GlowTol", l.glowTolerance);
+            m.SetTexture("_GlowMask", l.glowMask ? l.glowMask : Texture2D.whiteTexture);
+            m.SetFloat("_GlowColorMode", (int)l.glowColourMode);
+            m.SetColor("_GlowColor", l.glowColour);
+            m.SetFloat("_GlowStrength", l.glowStrength);
+            m.SetFloat("_GlowBase", l.glowBase);
+            m.SetFloat("_AL", l.audioLink ? 1 : 0);
+            m.SetFloat("_ALBand", (int)l.audioBand);
+            m.SetFloat("_ALMode", (int)l.audioMotion);
+            m.SetFloat("_ALFake", 0);
         }
+
+        /// <summary>How many picked glow colours the tattoo layer shader takes.</summary>
+        public const int MaxGlowColours = 8;
 
         static string SafeName(string n)
         {

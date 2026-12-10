@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- **Glow & AudioLink** (Tattoo layer): the whole tattoo, picked colours (eyedropper, up to 8) or a mask image can glow - steady or to the music. Bands Bass/Low mid/High mid/Treble, motions Pulse and Waves (up, down, sideways, from centre), colours Ink/Custom/Color Chord/World theme. Fake beat in the editor preview.
+- Install through the VRChat Creator Companion (VCC listing)
+
 ## 0.2.0 (2026-12-10)
 Big update from a day of live testing.
 - **Tattoo layer** output: a thin skinned overlay mesh per tattoo (under an "InkLink Tattoos" object, named like the tattoo) that uses the image at full resolution - sharp even up close, follows bones and blendshapes, multiply-blended over the lit skin, can continue onto the head/face (**Also tattoo on**), live preview shows it exactly

@@ -14,6 +14,44 @@ namespace InkLink
         Conform = 2,
     }
 
+    public enum GlowArea
+    {
+        [Tooltip("The whole tattoo glows.")]
+        WholeTattoo = 0,
+        [Tooltip("Only the colours you pick glow (eyedropper). Add as many colours as you like.")]
+        PickedColours = 1,
+        [Tooltip("A black & white image: white parts glow, black parts don't. Same size/shape as the tattoo image.")]
+        MaskImage = 2,
+    }
+
+    public enum GlowColour
+    {
+        [Tooltip("Glows in the tattoo's own colours.")]
+        InkColour = 0,
+        [Tooltip("Glows in the colour you choose.")]
+        Custom = 1,
+        [Tooltip("AudioLink Color Chord: the colour follows the notes in the music (rainbow). Uses Custom colour when the world has no AudioLink.")]
+        ColorChord = 2,
+        [Tooltip("The world's AudioLink theme colour. Uses Custom colour when the world has no AudioLink.")]
+        WorldTheme = 3,
+    }
+
+    public enum AudioBand { Bass = 0, LowMid = 1, HighMid = 2, Treble = 3 }
+
+    public enum AudioMotion
+    {
+        [Tooltip("The whole glowing part flashes on the beat.")]
+        Pulse = 0,
+        [Tooltip("The music flows through the tattoo from the bottom to the top.")]
+        WaveUp = 1,
+        [Tooltip("The music flows through the tattoo from the top to the bottom.")]
+        WaveDown = 2,
+        [Tooltip("The music flows from the middle of the tattoo outwards.")]
+        WaveFromCentre = 3,
+        [Tooltip("The music flows through the tattoo from left to right.")]
+        WaveSideways = 4,
+    }
+
     /// <summary>One tattoo: an image placed on one body part.</summary>
     [Serializable]
     public class InkLayer
@@ -60,6 +98,31 @@ namespace InkLink
         [Tooltip("Left/right arm or leg tattoos stop at the body's centre line (e.g. between the legs). Off = the tattoo flows naturally, but can creep a little onto the other side in the crotch/armpit area.")]
         public bool stopAtCentre = false;
 
+        // ---- glow & AudioLink (tattoo layer only) ----
+        [Tooltip("Lets the tattoo (or parts of it) glow, optionally to the music with AudioLink. Needs the Tattoo layer output (PC).")]
+        public bool glow = false;
+        [Tooltip("Which part of the tattoo glows.")]
+        public GlowArea glowArea = GlowArea.WholeTattoo;
+        [Tooltip("Colours in the tattoo image that should glow. Use the eyedropper to pick them straight from the image.")]
+        public List<Color> glowPickedColours = new List<Color> { Color.red };
+        [Tooltip("How close a colour must be to a picked colour to glow. Higher = more shades count.")]
+        [Range(0.02f, 1f)] public float glowTolerance = 0.25f;
+        [Tooltip("Black & white image the same shape as the tattoo: white = glows.")]
+        public Texture2D glowMask;
+        [Tooltip("What colour the glow has.")]
+        public GlowColour glowColourMode = GlowColour.Custom;
+        public Color glowColour = new Color(0.22f, 1f, 0.53f, 1f);
+        [Tooltip("How bright the glow gets (on the beat with AudioLink).")]
+        [Range(0f, 8f)] public float glowStrength = 2f;
+        [Tooltip("AudioLink only: how much it glows when the music is quiet (or the world has no AudioLink). 0 = dark between beats.")]
+        [Range(0f, 2f)] public float glowBase = 0.15f;
+        [Tooltip("Glow reacts to the music (AudioLink). Off = steady glow.")]
+        public bool audioLink = true;
+        [Tooltip("Which part of the music drives the glow.")]
+        public AudioBand audioBand = AudioBand.Bass;
+        [Tooltip("How the music moves through the tattoo.")]
+        public AudioMotion audioMotion = AudioMotion.Pulse;
+
         public float WidthMeters => widthCm / 100f * scale;
 
         public float HeightMeters
@@ -72,7 +135,12 @@ namespace InkLink
             }
         }
 
-        public InkLayer Clone() => (InkLayer)MemberwiseClone();
+        public InkLayer Clone()
+        {
+            var c = (InkLayer)MemberwiseClone();
+            c.glowPickedColours = new List<Color>(glowPickedColours ?? new List<Color>());
+            return c;
+        }
     }
 
     /// <summary>

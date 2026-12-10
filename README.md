@@ -25,6 +25,7 @@ InkLink knows where every bit of skin sits on the body in 3D, so:
 - [Your first tattoo](#your-first-tattoo)
 - [All settings](#all-settings)
 - [Output: Tattoo layer vs. painted into the skin](#output-tattoo-layer-vs-painted-into-the-skin)
+- [Glow & AudioLink](#glow--audiolink)
 - [AI Designer](#ai-designer)
 - [Good to know](#good-to-know)
 - [Troubleshooting](#troubleshooting)
@@ -131,6 +132,29 @@ Every setting has a **↺** button that resets it to its default.
 | Quest / Android | Hidden (it uses a custom shader) | Works everywhere |
 
 The Live preview always shows exactly what **Apply** will produce.
+
+---
+
+## Glow & AudioLink
+
+Make a tattoo, or **only parts of it**, glow: steady, or pulsing to the music with **[AudioLink](https://github.com/llealloo/audiolink)**. Needs the **Tattoo layer** output (PC).
+
+Open **✨ Glow & AudioLink** under the tattoo's settings and tick **Glow**.
+
+| Setting | What it does |
+|---|---|
+| **Glowing part** | *Whole tattoo*, *Picked colours* or *Mask image*. |
+| **Colours that glow** | *Picked colours.* Click a colour box, press the **eyedropper** and click a colour in the image preview, e.g. only the red eyes of a dragon. **+ Add colour** for more (up to 8). |
+| **Colour tolerance** | How many shades around a picked colour also glow. |
+| **Mask** | *Mask image.* A black & white image the same shape as the tattoo: white = glows. |
+| **Glow colour** | *Ink colour* (the tattoo's own colours), *Custom*, *Color Chord* (follows the notes in the music, rainbow) or *World theme* (the world's AudioLink theme colour). |
+| **Strength** | How bright the glow gets. |
+| **React to music (AudioLink)** | Off = steady glow. On = the glow follows the music. |
+| **Band** | Which part of the music: *Bass* (kicks), *Low mid*, *High mid*, *Treble* (hi-hats). |
+| **Motion** | *Pulse* (flashes on the beat), *Wave up / down / sideways / from centre* (the music flows through the tattoo). |
+| **Glow when quiet** | How much it glows between beats, and in worlds without AudioLink. |
+
+In Unity a fake 120 BPM beat plays on the live preview so you can see the effect; in VRChat the world's AudioLink drives it. No AudioLink in the world = the *Glow when quiet* level, nothing breaks.
 
 ---
 

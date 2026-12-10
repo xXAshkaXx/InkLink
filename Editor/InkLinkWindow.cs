@@ -50,6 +50,7 @@ namespace InkLink
         void OnEnable()
         {
             SceneView.duringSceneGui += OnSceneGUI;
+            EditorApplication.update += PreviewTick;
             Undo.undoRedoPerformed += MarkDirty;
             if (!avatar) TryPickFromSelection();
         }
@@ -57,6 +58,7 @@ namespace InkLink
         void OnDisable()
         {
             SceneView.duringSceneGui -= OnSceneGUI;
+            EditorApplication.update -= PreviewTick;
             Undo.undoRedoPerformed -= MarkDirty;
             SetBodyOnly(false);
             ClearPreview();
@@ -364,6 +366,75 @@ namespace InkLink
                     Prop(el, "spread", "Spread to nearby parts");
                 Prop(el, "stopAtCentre", "Stop at body centre");
             }
+            DrawGlow(el);
+        }
+
+        // ---- glow & AudioLink section
+        [SerializeField] bool glowFold = true;
+
+        void DrawGlow(SerializedProperty el)
+        {
+            EditorGUILayout.Space(4);
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                glowFold = EditorGUILayout.Foldout(glowFold, new GUIContent("✨ Glow & AudioLink", "Make the tattoo, or only parts of it, glow - steady or to the music."), true, EditorStyles.foldoutHeader);
+                if (!glowFold) return;
+                Prop(el, "glow", "Glow");
+                if (!el.FindPropertyRelative("glow").boolValue) return;
+                if (!project.tattooLayer)
+                    EditorGUILayout.HelpBox("Glow needs the Tattoo layer output: Quality → Tattoo layer. Tattoos painted into the skin can't light up.", MessageType.Warning);
+
+                Prop(el, "glowArea", "Glowing part");
+                var area = (GlowArea)el.FindPropertyRelative("glowArea").enumValueIndex;
+                if (area == GlowArea.PickedColours) DrawPickedColours(el);
+                else if (area == GlowArea.MaskImage) Prop(el, "glowMask", "Mask (white = glows)");
+
+                Prop(el, "glowColourMode", "Glow colour");
+                var cm = (GlowColour)el.FindPropertyRelative("glowColourMode").enumValueIndex;
+                if (cm != GlowColour.InkColour) Prop(el, "glowColour", cm == GlowColour.Custom ? "Colour" : "Colour (no AudioLink)");
+                Prop(el, "glowStrength", "Strength");
+
+                Prop(el, "audioLink", "React to music (AudioLink)");
+                if (el.FindPropertyRelative("audioLink").boolValue)
+                {
+                    Prop(el, "audioBand", "Band");
+                    Prop(el, "audioMotion", "Motion");
+                    Prop(el, "glowBase", "Glow when quiet");
+                    EditorGUILayout.HelpBox("Preview: a fake 120 BPM beat plays on the avatar so you can see the effect. " +
+                        "In VRChat the glow follows the world's AudioLink (Bass = kicks, Treble = hi-hats). Worlds without AudioLink show the \"Glow when quiet\" level.", MessageType.None);
+                }
+            }
+        }
+
+        void DrawPickedColours(SerializedProperty el)
+        {
+            var list = el.FindPropertyRelative("glowPickedColours");
+            var image = el.FindPropertyRelative("image").objectReferenceValue as Texture2D;
+            EditorGUILayout.LabelField(new GUIContent("Colours that glow", "Click a colour box, press the eyedropper and click a colour in the image below."), EditorStyles.miniBoldLabel);
+            if (image)
+            {
+                float h = Mathf.Min(140, EditorGUIUtility.currentViewWidth - 40);
+                var r = GUILayoutUtility.GetRect(h, h, GUILayout.ExpandWidth(true));
+                EditorGUI.DrawTextureTransparent(r, image, ScaleMode.ScaleToFit);
+            }
+            int remove = -1;
+            for (int i = 0; i < list.arraySize; i++)
+            {
+                var c = list.GetArrayElementAtIndex(i);
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    c.colorValue = EditorGUILayout.ColorField(new GUIContent($"Colour {i + 1}", "Press the eyedropper, then click this colour in the image."), c.colorValue, true, false, false);
+                    if (GUILayout.Button(new GUIContent("−", "Remove this colour"), GUILayout.Width(22))) remove = i;
+                }
+            }
+            if (remove >= 0) list.DeleteArrayElementAtIndex(remove);
+            using (new EditorGUI.DisabledScope(list.arraySize >= InkLinkApply.MaxGlowColours))
+                if (GUILayout.Button(list.arraySize >= InkLinkApply.MaxGlowColours ? $"+ Add colour (max {InkLinkApply.MaxGlowColours})" : "+ Add colour"))
+                {
+                    list.arraySize++;
+                    list.GetArrayElementAtIndex(list.arraySize - 1).colorValue = Color.white;
+                }
+            Prop(el, "glowTolerance", "Colour tolerance");
         }
 
         // Body spots: torso entries also set "Around" (front/back), limbs keep the current angle.
@@ -440,7 +511,7 @@ namespace InkLink
             {
                 if (label == null) EditorGUILayout.PropertyField(p);
                 else EditorGUILayout.PropertyField(p, new GUIContent(label, p.tooltip));
-                bool resettable = name != "name" && name != "image";
+                bool resettable = name != "name" && name != "image" && name != "glowMask";
                 using (new EditorGUI.DisabledScope(!resettable))
                     if (GUILayout.Button(new GUIContent(resettable ? "↺" : "", resettable ? "Reset to default" : ""), GUILayout.Width(22)) && resettable)
                         ResetField(p, name);
@@ -485,6 +556,20 @@ namespace InkLink
             l.FindPropertyRelative("limitToBodyPart").boolValue = d.limitToBodyPart;
             l.FindPropertyRelative("spread").intValue = d.spread;
             l.FindPropertyRelative("stopAtCentre").boolValue = d.stopAtCentre;
+            l.FindPropertyRelative("glow").boolValue = d.glow;
+            l.FindPropertyRelative("glowArea").intValue = (int)d.glowArea;
+            var keys = l.FindPropertyRelative("glowPickedColours");
+            keys.arraySize = d.glowPickedColours.Count;
+            for (int i = 0; i < keys.arraySize; i++) keys.GetArrayElementAtIndex(i).colorValue = d.glowPickedColours[i];
+            l.FindPropertyRelative("glowTolerance").floatValue = d.glowTolerance;
+            l.FindPropertyRelative("glowMask").objectReferenceValue = null;
+            l.FindPropertyRelative("glowColourMode").intValue = (int)d.glowColourMode;
+            l.FindPropertyRelative("glowColour").colorValue = d.glowColour;
+            l.FindPropertyRelative("glowStrength").floatValue = d.glowStrength;
+            l.FindPropertyRelative("glowBase").floatValue = d.glowBase;
+            l.FindPropertyRelative("audioLink").boolValue = d.audioLink;
+            l.FindPropertyRelative("audioBand").intValue = (int)d.audioBand;
+            l.FindPropertyRelative("audioMotion").intValue = (int)d.audioMotion;
         }
 
         // ---------------------------------------------------------------- logic
@@ -581,6 +666,8 @@ namespace InkLink
             var shader = Shader.Find("InkLink/Tattoo Layer");
             while (previewMats.Count < used.Count) previewMats.Add(new Material(shader) { hideFlags = HideFlags.HideAndDontSave });
             for (int i = 0; i < used.Count; i++) InkLinkApply.SetupLayerMaterial(previewMats[i], used[i]);
+            previewGlowing = used.Any(u => u.glow && u.audioLink);
+            UpdatePreviewClock();
             previewSmr.sharedMaterials = previewMats.Take(used.Count).ToArray();
             // the applied layer would double up with the preview: hide it while previewing
             var root = InkLinkApply.FindTattooRoot(body);
@@ -589,8 +676,29 @@ namespace InkLink
                     if (!r.forceRenderingOff) { r.forceRenderingOff = true; hiddenRealLayer.Add(r); }
         }
 
+        // editor preview of AudioLink: drive a fake beat clock on the preview materials only
+        bool previewGlowing;
+        double lastClockRepaint;
+
+        void UpdatePreviewClock()
+        {
+            float t = 1f + (float)(EditorApplication.timeSinceStartup % 10000.0);
+            foreach (var m in previewMats) if (m) m.SetFloat("_ALFake", t);
+        }
+
+        void PreviewTick()
+        {
+            if (!previewGlowing || !previewGo) return;
+            double now = EditorApplication.timeSinceStartup;
+            if (now - lastClockRepaint < 1.0 / 30) return;
+            lastClockRepaint = now;
+            UpdatePreviewClock();
+            SceneView.RepaintAll();
+        }
+
         void DestroyLayerPreview()
         {
+            previewGlowing = false;
             if (previewGo) DestroyImmediate(previewGo);
             if (previewMesh) DestroyImmediate(previewMesh);
             foreach (var m in previewMats) if (m) DestroyImmediate(m);
