@@ -1,0 +1,53 @@
+name: Bug report
+description: Something doesn't work or looks wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for helping make InkLink better! A screenshot is worth a thousand words.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what did you get instead?
+    validations:
+      required: true
+  - type: input
+    id: avatar
+    attributes:
+      label: Avatar
+      description: Name or base of the avatar (e.g. a Booth/Gumroad base)
+  - type: input
+    id: placement
+    attributes:
+      label: Body part and Shape
+      placeholder: e.g. Left shin / calf, Wrap
+  - type: dropdown
+    id: output
+    attributes:
+      label: Output
+      options:
+        - Tattoo layer
+        - Painted into the skin
+        - AI Designer
+        - Not sure
+  - type: input
+    id: shader
+    attributes:
+      label: Skin shader
+      placeholder: e.g. Poiyomi 9.2 (locked), lilToon 1.8
+  - type: input
+    id: versions
+    attributes:
+      label: InkLink and Unity version
+      placeholder: e.g. InkLink 0.2.0, Unity 2022.3.22f1
+  - type: textarea
+    id: console
+    attributes:
+      label: Console errors (if any)
+      render: text
+  - type: textarea
+    id: screens
+    attributes:
+      label: Screenshots
+      description: Drag images here. Please show the Tattoo Studio settings too.

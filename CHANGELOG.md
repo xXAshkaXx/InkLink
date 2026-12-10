@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0 (2026-12-10)
+Big update from a day of live testing.
+- **Tattoo layer** output: a thin skinned overlay mesh per tattoo (under an "InkLink Tattoos" object, named like the tattoo) that uses the image at full resolution - sharp even up close, follows bones and blendshapes, multiply-blended over the lit skin, can continue onto the head/face (**Also tattoo on**), live preview shows it exactly
+- **Conform** shape (discrete exponential map): follows curves like a real transfer, no stretching on breasts, shoulders, butt
+- **AI Designer**: local Stable Diffusion (Forge / AUTOMATIC1111 API), 13 tattoo styles, LoRA style packs, square/tall/wide, white-background removal, one click to Tattoo Studio, built-in how-to
+- Torso spots in the body-part list (Chest front, Upper back, Belly, Lower back, Hips, Sides…)
+- New settings: Scale (up to 25×), Left/right and Up/down in cm, Brightness, Edge fade, Keep wrapping, Spread 0–5 (5 = whole body), Stop at body centre; larger ranges everywhere
+- Wide wraps overlap themselves instead of showing a seam
+- ↺ reset on every setting, ↶ Back / ↷ Forward buttons
+- Hide clothes while editing; Skin layers (hide old tattoos, decals, normal/shine layers; ✔ = shown)
+- Texture size (same / 2048 / 4096), Sharp compression (BC7), anisotropic filtering on outputs and preview
+- Fixes: tattoos cut off near joints, wrap stretching on thick limbs, blur on surfaces seen at an angle
+
 ## 0.1.0 (2026-12-10)
 First preview.
 - Tattoo Studio window (Tools → InkLink → Tattoo Studio)
