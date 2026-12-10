@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-10)
 - **Overlapping tattoos**: the lower one in the list is on top and now *covers* the tattoos under it on the Tattoo layer (before, both showed through each other). New ▲ ▼ buttons to change the order.
 - **⇄ Copy to the other arm/leg (mirrored)** for arm and leg tattoos: a matching pair in one click.
 - AI Designer: **Choose colours** under Style: pick 1-5 colours with colour pickers (the AI gets the nearest colour names), e.g. Cyberpunk in cyan + orange instead of always green + magenta. Black-ink styles stay black.
