@@ -407,6 +407,7 @@ namespace InkLink
                 _mat.SetFloat("_Center", l.along * f.length * f.upSign);
                 _mat.SetFloat("_Angle", l.around * Mathf.Deg2Rad);
                 _mat.SetFloat("_Sideways", l.sidewaysCm / 100f);
+                _mat.SetFloat("_UpDown", l.upDownCm / 100f);
                 _mat.SetVector("_Size", new Vector4(l.WidthMeters, l.HeightMeters, 0, 0));
                 _mat.SetFloat("_Rot", l.rotation * Mathf.Deg2Rad);
                 _mat.SetFloat("_Radius", radius);
@@ -648,6 +649,7 @@ namespace InkLink
                     p = new Vector2(-Vector3.Dot(r, t), along - center);
                 }
                 p.x -= l.sidewaysCm / 100f;
+                p.y -= l.upDownCm / 100f;
                 var u = new Vector2((rc * p.x + rs * p.y) / W + 0.5f, (-rs * p.x + rc * p.y) / H + 0.5f);
                 uv[i] = u; valid[i] = true;
             }
@@ -738,7 +740,7 @@ namespace InkLink
             e1[seed] = right; e2[seed] = up;
 
             float maxDist = 0.5f * Mathf.Sqrt(l.WidthMeters * l.WidthMeters + l.HeightMeters * l.HeightMeters)
-                            + Mathf.Abs(l.sidewaysCm) / 100f + 0.02f;
+                            + (Mathf.Abs(l.sidewaysCm) + Mathf.Abs(l.upDownCm)) / 100f + 0.02f;
             var heap = new MinHeap();
             dist[seed] = 0; heap.Push(0, seed);
             while (heap.Count > 0)

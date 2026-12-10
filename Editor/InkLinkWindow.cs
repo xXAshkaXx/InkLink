@@ -345,6 +345,7 @@ namespace InkLink
                 Prop(el, "along", "Along (0 = top/start, 1 = end)");
                 Prop(el, "around", "Around (°, 0 = front)");
                 Prop(el, "sidewaysCm", "Left / right (cm)");
+                Prop(el, "upDownCm", "Up / down (cm)");
                 Prop(el, "scale", "Scale (whole tattoo)");
                 Prop(el, "widthCm", "Width (cm)");
                 Prop(el, "heightCm", "Height (cm, 0 = auto)");
@@ -464,6 +465,7 @@ namespace InkLink
             l.FindPropertyRelative("widthCm").floatValue = d.widthCm;
             l.FindPropertyRelative("scale").floatValue = d.scale;
             l.FindPropertyRelative("sidewaysCm").floatValue = d.sidewaysCm;
+            l.FindPropertyRelative("upDownCm").floatValue = d.upDownCm;
             l.FindPropertyRelative("heightCm").floatValue = d.heightCm;
             l.FindPropertyRelative("rotation").floatValue = d.rotation;
             l.FindPropertyRelative("mirror").boolValue = d.mirror;
