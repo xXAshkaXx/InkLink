@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **Overlapping tattoos**: the lower one in the list is on top and now *covers* the tattoos under it on the Tattoo layer (before, both showed through each other). New ▲ ▼ buttons to change the order.
+- **⇄ Copy to the other arm/leg (mirrored)** for arm and leg tattoos: a matching pair in one click.
 - AI Designer: **Choose colours** under Style: pick 1-5 colours with colour pickers (the AI gets the nearest colour names), e.g. Cyberpunk in cyan + orange instead of always green + magenta. Black-ink styles stay black.
 - **More glow effects per tattoo**: *+ Add glow effect* under Glow & AudioLink. Each effect has its own glowing part/colours, glow colour, motion, speed and band, e.g. pink waves going up + green pulse on the bass. (Drawn as extra glow-only passes of the same tattoo.)
 - New glow option **Ignore music (just animate)**: the motion runs on its own (e.g. a band that keeps travelling up), no AudioLink needed. Speed sets how fast. *React to music* is now called **Animate (AudioLink)**.

@@ -369,6 +369,17 @@ namespace InkLink
                 return $"{i + 1}. {e.FindPropertyRelative("name").stringValue}{(e.FindPropertyRelative("enabled").boolValue ? "" : " (off)")}";
             }).ToArray();
             selectedLayer = GUILayout.SelectionGrid(selectedLayer, names, 1);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField(new GUIContent("Where tattoos overlap, the lower one in this list is on top.",
+                    "Tattoo layer: the top tattoo covers the ones under it. Painted into the skin: it's painted over them."), EditorStyles.miniLabel);
+                using (new EditorGUI.DisabledScope(selectedLayer <= 0))
+                    if (GUILayout.Button(new GUIContent("▲", "Move up the list = further under the others"), GUILayout.Width(26)))
+                    { layers.MoveArrayElement(selectedLayer, selectedLayer - 1); selectedLayer--; dirty = true; }
+                using (new EditorGUI.DisabledScope(selectedLayer >= layers.arraySize - 1))
+                    if (GUILayout.Button(new GUIContent("▼", "Move down the list = on top of the others"), GUILayout.Width(26)))
+                    { layers.MoveArrayElement(selectedLayer, selectedLayer + 1); selectedLayer++; dirty = true; }
+            }
 
             var el = layers.GetArrayElementAtIndex(selectedLayer);
             EditorGUILayout.Space(4);
@@ -376,6 +387,7 @@ namespace InkLink
             {
                 Prop(el, "enabled"); Prop(el, "name"); Prop(el, "image");
                 DrawBodyPart(el);
+                DrawCopyToOtherSide(el);
                 Prop(el, "mode", "Shape");
                 Prop(el, "along", "Along (0 = top/start, 1 = end)");
                 Prop(el, "around", "Around (°, 0 = front)");
@@ -556,6 +568,35 @@ namespace InkLink
                 bone.intValue = (int)spots[pick].bone;
                 if (!float.IsNaN(spots[pick].around)) around.floatValue = spots[pick].around;
             }
+        }
+
+        /// <summary>Arms and legs: one click makes a mirrored copy on the other arm/leg.</summary>
+        void DrawCopyToOtherSide(SerializedProperty el)
+        {
+            var b = (HumanBodyBones)el.FindPropertyRelative("bone").intValue;
+            string n = b.ToString();
+            bool left = n.StartsWith("Left"), right = n.StartsWith("Right");
+            if (!left && !right) return;
+            if (!Enum.TryParse(left ? "Right" + n.Substring(4) : "Left" + n.Substring(5), out HumanBodyBones other) || !avatar || !avatar.GetBoneTransform(other)) return;
+            string limb = n.Contains("Arm") || n.Contains("Hand") || n.Contains("Shoulder") ? "arm" : "leg";
+            if (!GUILayout.Button(new GUIContent($"⇄ Copy to the {(left ? "right" : "left")} {limb} (mirrored)",
+                "Makes a mirrored copy of this tattoo on the other arm/leg - like a matching pair. Tweak it afterwards if you like."))) return;
+
+            so.ApplyModifiedProperties();
+            Undo.RecordObject(project, "InkLink copy to other side");
+            var src = project.layers[selectedLayer];
+            var c = src.Clone();
+            c.bone = other;
+            c.around = -src.around;
+            c.sidewaysCm = -src.sidewaysCm;
+            c.rotation = -src.rotation;
+            c.mirror = !src.mirror;
+            c.name = src.name + (left ? " (right)" : " (left)");
+            project.layers.Insert(selectedLayer + 1, c);
+            selectedLayer++;
+            EditorUtility.SetDirty(project);
+            so.Update();
+            dirty = true;
         }
 
         static bool IsTorsoBone(HumanBodyBones b) =>
@@ -755,8 +796,17 @@ namespace InkLink
             var extras = InkLinkApply.AddGlowPasses(mesh, used);
             int count = used.Count + extras.Count;
             while (previewMats.Count < count) previewMats.Add(new Material(shader) { hideFlags = HideFlags.HideAndDontSave });
-            for (int i = 0; i < used.Count; i++) InkLinkApply.SetupLayerMaterial(previewMats[i], used[i]);
-            for (int k = 0; k < extras.Count; k++) InkLinkApply.SetupGlowPass(previewMats[used.Count + k], extras[k].layer, extras[k].glow);
+            int n = project.layers.Count;
+            for (int i = 0; i < used.Count; i++)
+            {
+                InkLinkApply.SetupLayerMaterial(previewMats[i], used[i]);
+                InkLinkApply.SetOrder(previewMats[i], project.layers.IndexOf(used[i]) + 1, n);
+            }
+            for (int k = 0; k < extras.Count; k++)
+            {
+                InkLinkApply.SetupGlowPass(previewMats[used.Count + k], extras[k].layer, extras[k].glow);
+                InkLinkApply.SetOrder(previewMats[used.Count + k], project.layers.IndexOf(extras[k].layer) + 1, n);
+            }
             previewGlowing = used.Any(u => u.glow && u.audioLink) || extras.Any(e => e.glow.audioLink);
             UpdatePreviewClock();
             previewSmr.sharedMaterials = previewMats.Take(count).ToArray();

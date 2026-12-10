@@ -17,6 +17,7 @@ Shader "InkLink/Tattoo Layer"
         _SkinColor ("Skin colour multiplier", Color) = (1,1,1,1)
         [Toggle] _FlipX ("Mirror", Float) = 0
 
+        [HideInInspector] _Order ("Layer order (higher = on top, covers the ones below)", Range(0,255)) = 0
         [HideInInspector] _InkOff ("Glow only (extra glow effect)", Float) = 0
         [Header(Glow and AudioLink)]
         [Toggle] _Glow ("Glow", Float) = 0
@@ -54,7 +55,7 @@ Shader "InkLink/Tattoo Layer"
         float4 _Tint, _SkinColor, _GlowColor;
         float4 _GlowKey0, _GlowKey1, _GlowKey2, _GlowKey3, _GlowKey4, _GlowKey5, _GlowKey6, _GlowKey7;
         float _Opacity, _FlipX, _Brightness, _EdgeFade;
-        float _Glow, _GlowArea, _GlowKeyCount, _GlowTol, _GlowColorMode, _GlowStrength, _GlowBase, _AL, _ALBand, _ALMode, _ALSpeed, _ALMusic, _ALFake, _InkOff;
+        float _Glow, _GlowArea, _GlowKeyCount, _GlowTol, _GlowColorMode, _GlowStrength, _GlowBase, _AL, _ALBand, _ALMode, _ALSpeed, _ALMusic, _ALFake, _InkOff, _Order;
 
         // AudioLink: a global 128x64 texture the world sets (point sampled)
         sampler2D _AudioTexture;
@@ -90,12 +91,31 @@ Shader "InkLink/Tattoo Layer"
             if (_EdgeFade > 0.001) a *= smoothstep(0, _EdgeFade, uv.x) * smoothstep(0, _EdgeFade, 1 - uv.x);
             return a;
         }
+        // how much ink covers this spot (0..1), with wrapping - used to hide tattoos underneath
+        float InkCover(v2f i)
+        {
+            bool wraps = any(abs(i.turn) > 1e-5);
+            float cover = 0;
+            [unroll] for (int k = -2; k <= 2; k++)
+            {
+                if (k != 0 && !wraps) continue;
+                float2 uv = i.uv + k * i.turn, dx = 0, dy = 0;
+                if (!InkUV(uv, dx, dy)) continue;
+                float a = InkAlpha(tex2Dlod(_Decal, float4(uv, 0, 0)).a, uv);
+                cover = a + cover * (1 - a);
+            }
+            return cover;
+        }
         ENDCG
+
+        // Overlapping tattoos: the top one (higher _Order, drawn first) marks where its ink is in the stencil buffer,
+        // and the ones below skip those pixels - so the top tattoo covers them instead of both mixing.
 
         // ---- pass 1: ink (multiply blend: result = 2 * src * dst, src 0.5 = unchanged skin)
         Pass
         {
             Blend DstColor SrcColor
+            Stencil { Ref [_Order] Comp GEqual }
             ZWrite Off
             ZTest LEqual
             Offset -1, -1
@@ -148,6 +168,7 @@ Shader "InkLink/Tattoo Layer"
         {
             Name "GLOW"
             Blend One One
+            Stencil { Ref [_Order] Comp GEqual }
             ZWrite Off
             ZTest LEqual
             Offset -1, -1
@@ -323,6 +344,37 @@ Shader "InkLink/Tattoo Layer"
                     acc = float4(col * a, a) + acc * (1 - a);
                 }
                 return fixed4(acc.rgb, 0);
+            }
+            ENDCG
+        }
+
+        // ---- pass 3: mark where this tattoo's ink is, so the tattoos below it don't draw there
+        Pass
+        {
+            Name "COVER"
+            ColorMask 0
+            ZWrite Off
+            ZTest LEqual
+            Offset -1, -1
+            Cull Back
+            Stencil { Ref [_Order] Comp GEqual Pass Replace }
+
+            CGPROGRAM
+            #pragma vertex vertCover
+            #pragma fragment fragCover
+            #pragma multi_compile_instancing
+
+            v2f vertCover(appdata v)
+            {
+                v2f o = vert(v);
+                if (_Order < 0.5) o.pos = float4(2, 2, 2, 1);   // no order set: nothing to cover
+                return o;
+            }
+
+            fixed4 fragCover(v2f i) : SV_Target
+            {
+                clip(InkCover(i) - 0.35);
+                return 0;
             }
             ENDCG
         }

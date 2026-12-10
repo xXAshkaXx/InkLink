@@ -135,6 +135,17 @@ namespace InkLink
             SetGlow(m, GlowEffect.FromLayer(l));
         }
 
+        /// <summary>
+        /// Overlapping tattoos: later in the list = on top (covers the ones below). order is 1-based.
+        /// The top one is drawn first and marks its ink in the stencil buffer; the ones below skip those pixels.
+        /// </summary>
+        public static void SetOrder(Material m, int order, int count)
+        {
+            order = Mathf.Clamp(order, 1, 255);
+            m.SetFloat("_Order", order);
+            m.renderQueue = 2020 + Mathf.Clamp(count, 1, 255) - order;   // Geometry+20, top first
+        }
+
         /// <summary>An extra glow effect: the same tattoo drawn again, glow only (no second layer of ink).</summary>
         public static void SetupGlowPass(Material m, InkLayer l, GlowEffect g)
         {
@@ -275,6 +286,7 @@ namespace InkLink
                 AssetDatabase.CreateAsset(mesh, AssetDatabase.GenerateUniqueAssetPath($"{folder}/{name}.asset"));
                 var mat = new Material(shader) { name = name };
                 SetupLayerMaterial(mat, l);
+                SetOrder(mat, index, project.layers.Count);
                 AssetDatabase.CreateAsset(mat, AssetDatabase.GenerateUniqueAssetPath($"{folder}/{name}.mat"));
                 project.overlayMeshes.Add(mesh); project.overlayMaterials.Add(mat);
                 var mats = new List<Material> { mat };
@@ -282,6 +294,7 @@ namespace InkLink
                 {
                     var gm = new Material(shader) { name = $"{name} glow {k + 2}" };
                     SetupGlowPass(gm, l, extraGlows[k].glow);
+                    SetOrder(gm, index, project.layers.Count);
                     AssetDatabase.CreateAsset(gm, AssetDatabase.GenerateUniqueAssetPath($"{folder}/{gm.name}.mat"));
                     project.overlayMaterials.Add(gm); mats.Add(gm);
                 }
