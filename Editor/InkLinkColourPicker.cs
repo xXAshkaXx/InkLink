@@ -11,16 +11,17 @@ namespace InkLink
     {
         InkLinkWindow owner;
         int layerIndex;
+        int glowIndex = -1;      // -1 = the tattoo's own glow, 0.. = its extra glow effects
         Texture2D readable;      // CPU copy of the image, so any texture (even non-readable) can be picked from
         Texture2D source;
         float zoom = 1f;
         Vector2 scroll;
         Color hover; bool hasHover;
 
-        public static void Open(InkLinkWindow owner, int layerIndex)
+        public static void Open(InkLinkWindow owner, int layerIndex, int glowIndex = -1)
         {
             var w = GetWindow<InkLinkColourPicker>(true, "InkLink - pick glow colours", true);
-            w.owner = owner; w.layerIndex = layerIndex;
+            w.owner = owner; w.layerIndex = layerIndex; w.glowIndex = glowIndex;
             w.minSize = new Vector2(420, 480);
             w.wantsMouseMove = true;
             w.Show();
@@ -33,6 +34,17 @@ namespace InkLink
                 var p = owner ? owner.Project : null;
                 return p && layerIndex >= 0 && layerIndex < p.layers.Count ? p.layers[layerIndex] : null;
             }
+        }
+
+        /// <summary>The extra glow effect being edited, or null for the tattoo's own glow.</summary>
+        GlowEffect Effect(InkLayer l) =>
+            glowIndex >= 0 && l.moreGlows != null && glowIndex < l.moreGlows.Count ? l.moreGlows[glowIndex] : null;
+
+        List<Color> Keys(InkLayer l)
+        {
+            var g = Effect(l);
+            if (g != null) return g.glowPickedColours ??= new List<Color>();
+            return l.glowPickedColours ??= new List<Color>();
         }
 
         void OnDisable() { if (readable) DestroyImmediate(readable); }
@@ -58,9 +70,9 @@ namespace InkLink
             var l = Layer;
             if (l == null || !l.image) { EditorGUILayout.HelpBox("Select a tattoo with an image in InkLink first.", MessageType.Info); return; }
             EnsureReadable(l.image);
-            l.glowPickedColours ??= new List<Color>();
+            var keys = Keys(l);
 
-            EditorGUILayout.LabelField($"{l.name}: click a colour in the image to make it glow", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField($"{l.name}{(glowIndex >= 0 ? $" - glow effect {glowIndex + 2}" : "")}: click a colour in the image to make it glow", EditorStyles.boldLabel);
             using (new EditorGUILayout.HorizontalScope())
             {
                 zoom = EditorGUILayout.Slider("Zoom", zoom, 0.25f, 8f);
@@ -102,32 +114,35 @@ namespace InkLink
                 var sw = GUILayoutUtility.GetRect(40, 18, GUILayout.Width(40));
                 if (hasHover) EditorGUI.DrawRect(sw, new Color(hover.r, hover.g, hover.b, 1));
             }
-            EditorGUILayout.LabelField($"Glowing colours ({l.glowPickedColours.Count}/{InkLinkApply.MaxGlowColours})", EditorStyles.miniBoldLabel);
+            EditorGUILayout.LabelField($"Glowing colours ({keys.Count}/{InkLinkApply.MaxGlowColours})", EditorStyles.miniBoldLabel);
             int remove = -1;
             using (new EditorGUILayout.HorizontalScope())
             {
-                for (int i = 0; i < l.glowPickedColours.Count; i++)
+                for (int i = 0; i < keys.Count; i++)
                 {
                     var sw = GUILayoutUtility.GetRect(34, 22, GUILayout.Width(34));
-                    EditorGUI.DrawRect(sw, l.glowPickedColours[i]);
+                    EditorGUI.DrawRect(sw, keys[i]);
                     if (GUILayout.Button(new GUIContent("×", "Remove this colour"), GUILayout.Width(20))) remove = i;
                 }
                 GUILayout.FlexibleSpace();
             }
-            if (remove >= 0) Change(l, () => l.glowPickedColours.RemoveAt(remove));
-            if (l.glowPickedColours.Count >= InkLinkApply.MaxGlowColours)
+            if (remove >= 0) Change(l, () => keys.RemoveAt(remove));
+            if (keys.Count >= InkLinkApply.MaxGlowColours)
                 EditorGUILayout.HelpBox($"Up to {InkLinkApply.MaxGlowColours} colours. Remove one (×) to pick another.", MessageType.None);
         }
 
         void AddColour(Color c)
         {
             var l = Layer;
-            if (l == null || l.glowPickedColours.Count >= InkLinkApply.MaxGlowColours) return;
+            if (l == null) return;
+            var keys = Keys(l);
+            if (keys.Count >= InkLinkApply.MaxGlowColours) return;
             Change(l, () =>
             {
-                l.glow = true;
-                l.glowArea = GlowArea.PickedColours;
-                l.glowPickedColours.Add(c);
+                var g = Effect(l);
+                if (g != null) { g.glow = true; g.glowArea = GlowArea.PickedColours; }
+                else { l.glow = true; l.glowArea = GlowArea.PickedColours; }
+                keys.Add(c);
             });
         }
 

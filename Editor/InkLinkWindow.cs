@@ -409,10 +409,50 @@ namespace InkLink
                 if (!el.FindPropertyRelative("glow").boolValue) return;
                 if (!project.tattooLayer)
                     EditorGUILayout.HelpBox("Glow needs the Tattoo layer output: Quality → Tattoo layer. Tattoos painted into the skin can't light up.", MessageType.Warning);
+                var image = el.FindPropertyRelative("image").objectReferenceValue as Texture2D;
+                DrawGlowFields(el, image, -1);
 
+                // more glow effects on the same tattoo
+                var more = el.FindPropertyRelative("moreGlows");
+                int removeAt = -1;
+                for (int i = 0; i < more.arraySize; i++)
+                {
+                    var g = more.GetArrayElementAtIndex(i);
+                    EditorGUILayout.Space(4);
+                    using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                    {
+                        using (new EditorGUILayout.HorizontalScope())
+                        {
+                            var on = g.FindPropertyRelative("glow");
+                            on.boolValue = EditorGUILayout.ToggleLeft(new GUIContent($"✨ Glow effect {i + 2}", "Switch this glow effect on/off."), on.boolValue, EditorStyles.boldLabel);
+                            if (GUILayout.Button(new GUIContent("Remove", "Delete this glow effect"), GUILayout.Width(64))) removeAt = i;
+                        }
+                        if (g.FindPropertyRelative("glow").boolValue) DrawGlowFields(g, image, i);
+                    }
+                }
+                if (removeAt >= 0) more.DeleteArrayElementAtIndex(removeAt);
+                EditorGUILayout.Space(2);
+                if (GUILayout.Button(new GUIContent("+ Add glow effect", "Another glow on the same tattoo with its own colours, motion and speed - e.g. pink waves up + green pulse on the bass.")))
+                {
+                    so.ApplyModifiedProperties();
+                    Undo.RecordObject(project, "InkLink add glow");
+                    var layer = project.layers[selectedLayer];
+                    layer.moreGlows ??= new List<GlowEffect>();
+                    layer.moreGlows.Add(GlowEffect.FromLayer(layer));
+                    EditorUtility.SetDirty(project);
+                    so.Update();
+                    dirty = true;
+                }
+            }
+        }
+
+        /// <summary>Settings of one glow effect (the tattoo's own glow, or one of its extra effects: glowIndex 0, 1, ...).</summary>
+        void DrawGlowFields(SerializedProperty el, Texture2D image, int glowIndex)
+        {
+            {
                 Prop(el, "glowArea", "Glowing part");
                 var area = (GlowArea)el.FindPropertyRelative("glowArea").enumValueIndex;
-                if (area == GlowArea.PickedColours) DrawPickedColours(el);
+                if (area == GlowArea.PickedColours) DrawPickedColours(el, image, glowIndex);
                 else if (area == GlowArea.MaskImage) Prop(el, "glowMask", "Mask (white = glows)");
 
                 Prop(el, "glowColourMode", "Glow colour");
@@ -431,22 +471,21 @@ namespace InkLink
                     if (spd.floatValue <= 0) spd.floatValue = 1;                 // projects saved before the Speed setting
                     Prop(el, "audioSpeed", "Speed");
                     Prop(el, "glowBase", "Glow when quiet");
-                    EditorGUILayout.HelpBox("Preview: a fake 120 BPM beat plays on the avatar so you can see the effect. " +
+                    if (glowIndex < 0) EditorGUILayout.HelpBox("Preview: a fake 120 BPM beat plays on the avatar so you can see the effect. " +
                         "In VRChat the glow follows the world's AudioLink (Bass = kicks, Treble = hi-hats). Worlds without AudioLink show the \"Glow when quiet\" level.", MessageType.None);
                 }
             }
         }
 
-        void OpenPicker()
+        void OpenPicker(int glowIndex)
         {
             so.ApplyModifiedProperties();
-            InkLinkColourPicker.Open(this, selectedLayer);
+            InkLinkColourPicker.Open(this, selectedLayer, glowIndex);
         }
 
-        void DrawPickedColours(SerializedProperty el)
+        void DrawPickedColours(SerializedProperty el, Texture2D image, int glowIndex)
         {
             var list = el.FindPropertyRelative("glowPickedColours");
-            var image = el.FindPropertyRelative("image").objectReferenceValue as Texture2D;
             EditorGUILayout.LabelField(new GUIContent("Colours that glow", "Click a colour box, press the eyedropper and click a colour in the image below."), EditorStyles.miniBoldLabel);
             if (image)
             {
@@ -454,9 +493,9 @@ namespace InkLink
                 var r = GUILayoutUtility.GetRect(h, h, GUILayout.ExpandWidth(true));
                 EditorGUI.DrawTextureTransparent(r, image, ScaleMode.ScaleToFit);
                 EditorGUIUtility.AddCursorRect(r, MouseCursor.Zoom);
-                if (Event.current.type == EventType.MouseDown && r.Contains(Event.current.mousePosition)) { Event.current.Use(); OpenPicker(); }
+                if (Event.current.type == EventType.MouseDown && r.Contains(Event.current.mousePosition)) { Event.current.Use(); OpenPicker(glowIndex); }
                 if (GUILayout.Button(new GUIContent("🔍 Pick colours in a big window", "Opens the image big and zoomable: just click the colours that should glow.")))
-                    OpenPicker();
+                    OpenPicker(glowIndex);
             }
             int remove = -1;
             for (int i = 0; i < list.arraySize; i++)
@@ -613,6 +652,7 @@ namespace InkLink
             l.FindPropertyRelative("audioMotion").intValue = (int)d.audioMotion;
             l.FindPropertyRelative("audioSpeed").floatValue = d.audioSpeed;
             l.FindPropertyRelative("ignoreMusic").boolValue = d.ignoreMusic;
+            l.FindPropertyRelative("moreGlows").arraySize = 0;
         }
 
         // ---------------------------------------------------------------- logic
@@ -712,11 +752,14 @@ namespace InkLink
             for (int i = 0; i < mesh.blendShapeCount && i < body.sharedMesh.blendShapeCount; i++)
                 previewSmr.SetBlendShapeWeight(i, body.GetBlendShapeWeight(i));
             var shader = Shader.Find("InkLink/Tattoo Layer");
-            while (previewMats.Count < used.Count) previewMats.Add(new Material(shader) { hideFlags = HideFlags.HideAndDontSave });
+            var extras = InkLinkApply.AddGlowPasses(mesh, used);
+            int count = used.Count + extras.Count;
+            while (previewMats.Count < count) previewMats.Add(new Material(shader) { hideFlags = HideFlags.HideAndDontSave });
             for (int i = 0; i < used.Count; i++) InkLinkApply.SetupLayerMaterial(previewMats[i], used[i]);
-            previewGlowing = used.Any(u => u.glow && u.audioLink);
+            for (int k = 0; k < extras.Count; k++) InkLinkApply.SetupGlowPass(previewMats[used.Count + k], extras[k].layer, extras[k].glow);
+            previewGlowing = used.Any(u => u.glow && u.audioLink) || extras.Any(e => e.glow.audioLink);
             UpdatePreviewClock();
-            previewSmr.sharedMaterials = previewMats.Take(used.Count).ToArray();
+            previewSmr.sharedMaterials = previewMats.Take(count).ToArray();
             // the applied layer would double up with the preview: hide it while previewing
             var root = InkLinkApply.FindTattooRoot(body);
             if (root)

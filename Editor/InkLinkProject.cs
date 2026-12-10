@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace InkLink
@@ -71,6 +72,46 @@ namespace InkLink
     }
 
     /// <summary>One tattoo: an image placed on one body part.</summary>
+    /// <summary>An extra glow effect on the same tattoo (e.g. pink waves up + green pulse on the bass). Same settings as the tattoo's own glow.</summary>
+    [Serializable]
+    public class GlowEffect
+    {
+        [Tooltip("This glow effect is on.")]
+        public bool glow = true;
+        [Tooltip("Which part of the tattoo glows.")]
+        public GlowArea glowArea = GlowArea.WholeTattoo;
+        [Tooltip("Colours in the tattoo image that should glow. Use the eyedropper to pick them straight from the image.")]
+        public List<Color> glowPickedColours = new List<Color>();
+        [Range(0.02f, 1f)] public float glowTolerance = 0.25f;
+        [Tooltip("Black & white image the same shape as the tattoo: white = glows.")]
+        public Texture2D glowMask;
+        public GlowColour glowColourMode = GlowColour.Custom;
+        public Color glowColour = new Color(0.22f, 1f, 0.53f, 1f);
+        [Range(0f, 8f)] public float glowStrength = 2f;
+        [Range(0f, 2f)] public float glowBase = 0.15f;
+        public bool audioLink = true;
+        public bool ignoreMusic = false;
+        public AudioBand audioBand = AudioBand.Bass;
+        public AudioMotion audioMotion = AudioMotion.Pulse;
+        [Range(0.02f, 3f)] public float audioSpeed = 1f;
+
+        /// <summary>The tattoo's own (first) glow as a GlowEffect.</summary>
+        public static GlowEffect FromLayer(InkLayer l) => new GlowEffect
+        {
+            glow = l.glow, glowArea = l.glowArea, glowPickedColours = new List<Color>(l.glowPickedColours ?? new List<Color>()),
+            glowTolerance = l.glowTolerance, glowMask = l.glowMask, glowColourMode = l.glowColourMode, glowColour = l.glowColour,
+            glowStrength = l.glowStrength, glowBase = l.glowBase, audioLink = l.audioLink, ignoreMusic = l.ignoreMusic,
+            audioBand = l.audioBand, audioMotion = l.audioMotion, audioSpeed = l.audioSpeed,
+        };
+
+        public GlowEffect Clone()
+        {
+            var c = (GlowEffect)MemberwiseClone();
+            c.glowPickedColours = new List<Color>(glowPickedColours ?? new List<Color>());
+            return c;
+        }
+    }
+
     [Serializable]
     public class InkLayer
     {
@@ -144,6 +185,8 @@ namespace InkLink
         public bool ignoreMusic = false;
         [Tooltip("How fast the motion runs: below 1 = slower, down to almost standing still (e.g. a lazy wave), above 1 = faster. Pulse and Waveform just follow the music.")]
         [Range(0.02f, 3f)] public float audioSpeed = 1f;
+        [Tooltip("More glow effects on the same tattoo, each with its own colours, motion and speed.")]
+        public List<GlowEffect> moreGlows = new List<GlowEffect>();
 
         public float WidthMeters => widthCm / 100f * scale;
 
@@ -161,6 +204,7 @@ namespace InkLink
         {
             var c = (InkLayer)MemberwiseClone();
             c.glowPickedColours = new List<Color>(glowPickedColours ?? new List<Color>());
+            c.moreGlows = (moreGlows ?? new List<GlowEffect>()).Where(g => g != null).Select(g => g.Clone()).ToList();
             return c;
         }
     }

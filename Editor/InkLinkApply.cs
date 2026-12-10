@@ -131,25 +131,59 @@ namespace InkLink
             m.SetFloat("_Brightness", l.brightness);
             m.SetFloat("_EdgeFade", l.edgeFade / 100f);
             m.SetFloat("_FlipX", l.mirror ? 1 : 0);
+            m.SetFloat("_InkOff", 0);
+            SetGlow(m, GlowEffect.FromLayer(l));
+        }
 
-            // glow & AudioLink
-            m.SetFloat("_Glow", l.glow ? 1 : 0);
-            m.SetFloat("_GlowArea", (int)l.glowArea);
-            var keys = l.glowPickedColours ?? new List<Color>();
+        /// <summary>An extra glow effect: the same tattoo drawn again, glow only (no second layer of ink).</summary>
+        public static void SetupGlowPass(Material m, InkLayer l, GlowEffect g)
+        {
+            SetupLayerMaterial(m, l);
+            SetGlow(m, g);
+            m.SetFloat("_InkOff", 1);
+        }
+
+        static void SetGlow(Material m, GlowEffect g)
+        {
+            m.SetFloat("_Glow", g.glow ? 1 : 0);
+            m.SetFloat("_GlowArea", (int)g.glowArea);
+            var keys = g.glowPickedColours ?? new List<Color>();
             m.SetFloat("_GlowKeyCount", Mathf.Min(keys.Count, MaxGlowColours));
             for (int i = 0; i < MaxGlowColours; i++) m.SetColor("_GlowKey" + i, i < keys.Count ? keys[i] : Color.black);
-            m.SetFloat("_GlowTol", l.glowTolerance);
-            m.SetTexture("_GlowMask", l.glowMask ? l.glowMask : Texture2D.whiteTexture);
-            m.SetFloat("_GlowColorMode", (int)l.glowColourMode);
-            m.SetColor("_GlowColor", l.glowColour);
-            m.SetFloat("_GlowStrength", l.glowStrength);
-            m.SetFloat("_GlowBase", l.glowBase);
-            m.SetFloat("_AL", l.audioLink ? 1 : 0);
-            m.SetFloat("_ALBand", (int)l.audioBand);
-            m.SetFloat("_ALMode", (int)l.audioMotion);
-            m.SetFloat("_ALMusic", l.ignoreMusic ? 0 : 1);
-            m.SetFloat("_ALSpeed", l.audioSpeed > 0 ? l.audioSpeed : 1);   // 0 = saved before the Speed setting existed
+            m.SetFloat("_GlowTol", g.glowTolerance);
+            m.SetTexture("_GlowMask", g.glowMask ? g.glowMask : Texture2D.whiteTexture);
+            m.SetFloat("_GlowColorMode", (int)g.glowColourMode);
+            m.SetColor("_GlowColor", g.glowColour);
+            m.SetFloat("_GlowStrength", g.glowStrength);
+            m.SetFloat("_GlowBase", g.glowBase);
+            m.SetFloat("_AL", g.audioLink ? 1 : 0);
+            m.SetFloat("_ALBand", (int)g.audioBand);
+            m.SetFloat("_ALMode", (int)g.audioMotion);
+            m.SetFloat("_ALMusic", g.ignoreMusic ? 0 : 1);
+            m.SetFloat("_ALSpeed", g.audioSpeed > 0 ? g.audioSpeed : 1);   // 0 = saved before the Speed setting existed
             m.SetFloat("_ALFake", 0);
+        }
+
+        /// <summary>
+        /// Extra glow effects: each one re-draws its tattoo's triangles as one more sub-mesh (glow only).
+        /// Returns the extra sub-meshes in order, after the tattoos' own ones.
+        /// </summary>
+        public static List<(InkLayer layer, GlowEffect glow)> AddGlowPasses(Mesh m, List<InkLayer> used)
+        {
+            var extras = new List<(InkLayer, GlowEffect)>();
+            var tris = new List<int[]>();
+            int baseCount = m.subMeshCount;
+            for (int i = 0; i < baseCount && i < used.Count; i++)
+            {
+                var l = used[i];
+                if (!l.glow || l.moreGlows == null) continue;
+                foreach (var g in l.moreGlows)
+                    if (g != null && g.glow) { extras.Add((l, g)); tris.Add(m.GetTriangles(i)); }
+            }
+            if (extras.Count == 0) return extras;
+            m.subMeshCount = baseCount + extras.Count;
+            for (int k = 0; k < tris.Count; k++) m.SetTriangles(tris[k], baseCount + k);
+            return extras;
         }
 
         /// <summary>True when VRCFury is installed, so InkLink can add in-game menu toggles.</summary>
@@ -233,6 +267,7 @@ namespace InkLink
                 if (l == null || !l.enabled || !l.image) continue;
                 var mesh = baker.BuildOverlay(new List<InkLayer> { l }, out var used);
                 if (!mesh || used.Count == 0) continue;
+                var extraGlows = AddGlowPasses(mesh, used);
 
                 string name = SafeName(l.name);
                 if (!usedNames.Add(name)) { name = $"{name} ({index})"; usedNames.Add(name); }
@@ -242,6 +277,14 @@ namespace InkLink
                 SetupLayerMaterial(mat, l);
                 AssetDatabase.CreateAsset(mat, AssetDatabase.GenerateUniqueAssetPath($"{folder}/{name}.mat"));
                 project.overlayMeshes.Add(mesh); project.overlayMaterials.Add(mat);
+                var mats = new List<Material> { mat };
+                for (int k = 0; k < extraGlows.Count; k++)
+                {
+                    var gm = new Material(shader) { name = $"{name} glow {k + 2}" };
+                    SetupGlowPass(gm, l, extraGlows[k].glow);
+                    AssetDatabase.CreateAsset(gm, AssetDatabase.GenerateUniqueAssetPath($"{folder}/{gm.name}.mat"));
+                    project.overlayMaterials.Add(gm); mats.Add(gm);
+                }
 
                 if (!root)
                 {
@@ -258,7 +301,7 @@ namespace InkLink
                 smr.bones = body.bones;
                 smr.rootBone = body.rootBone;
                 smr.sharedMesh = mesh;
-                smr.sharedMaterials = new[] { mat };
+                smr.sharedMaterials = mats.ToArray();
                 smr.localBounds = body.localBounds;
                 smr.updateWhenOffscreen = body.updateWhenOffscreen;
                 smr.probeAnchor = body.probeAnchor;

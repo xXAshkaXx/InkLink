@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **More glow effects per tattoo**: *+ Add glow effect* under Glow & AudioLink. Each effect has its own glowing part/colours, glow colour, motion, speed and band, e.g. pink waves going up + green pulse on the bass. (Drawn as extra glow-only passes of the same tattoo.)
 - New glow option **Ignore music (just animate)**: the motion runs on its own (e.g. a band that keeps travelling up), no AudioLink needed. Speed sets how fast. *React to music* is now called **Animate (AudioLink)**.
 - New glow setting **Speed** (0.02-3x): slow the motion down to almost standing still or speed it up, e.g. a lazy *Wave up* (below 1 a glowing band drifts through the tattoo, lit by the beat), a slower radar sweep or a calmer breath.
 

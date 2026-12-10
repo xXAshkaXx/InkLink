@@ -17,6 +17,7 @@ Shader "InkLink/Tattoo Layer"
         _SkinColor ("Skin colour multiplier", Color) = (1,1,1,1)
         [Toggle] _FlipX ("Mirror", Float) = 0
 
+        [HideInInspector] _InkOff ("Glow only (extra glow effect)", Float) = 0
         [Header(Glow and AudioLink)]
         [Toggle] _Glow ("Glow", Float) = 0
         [Enum(Whole tattoo,0,Picked colours,1,Mask image,2)] _GlowArea ("Glowing part", Float) = 0
@@ -53,7 +54,7 @@ Shader "InkLink/Tattoo Layer"
         float4 _Tint, _SkinColor, _GlowColor;
         float4 _GlowKey0, _GlowKey1, _GlowKey2, _GlowKey3, _GlowKey4, _GlowKey5, _GlowKey6, _GlowKey7;
         float _Opacity, _FlipX, _Brightness, _EdgeFade;
-        float _Glow, _GlowArea, _GlowKeyCount, _GlowTol, _GlowColorMode, _GlowStrength, _GlowBase, _AL, _ALBand, _ALMode, _ALSpeed, _ALMusic, _ALFake;
+        float _Glow, _GlowArea, _GlowKeyCount, _GlowTol, _GlowColorMode, _GlowStrength, _GlowBase, _AL, _ALBand, _ALMode, _ALSpeed, _ALMusic, _ALFake, _InkOff;
 
         // AudioLink: a global 128x64 texture the world sets (point sampled)
         sampler2D _AudioTexture;
@@ -101,9 +102,16 @@ Shader "InkLink/Tattoo Layer"
             Cull Back
 
             CGPROGRAM
-            #pragma vertex vert
+            #pragma vertex vertInk
             #pragma fragment frag
             #pragma multi_compile_instancing
+
+            v2f vertInk(appdata v)
+            {
+                v2f o = vert(v);
+                if (_InkOff > 0.5) o.pos = float4(2, 2, 2, 1);   // extra glow effect: the ink is already drawn once
+                return o;
+            }
 
             float4 SampleInk(float2 uv, float2 dx, float2 dy)
             {
