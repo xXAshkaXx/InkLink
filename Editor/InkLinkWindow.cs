@@ -93,15 +93,16 @@ namespace InkLink
             if (props.Length == 0) return;
             InkLinkApply.InitHiddenProperties(project);
             showSkinLayers = EditorGUILayout.Foldout(showSkinLayers,
-                new GUIContent($"Skin layers ({project.hiddenProperties.Count} switched off)",
-                    "Extra textures on the skin material (old tattoos, detail normals, decals). Tick to switch one off - " +
-                    "in the preview and in the applied copy. Your original material keeps everything."), true);
+                new GUIContent($"Skin layers ({project.hiddenProperties.Count} hidden)",
+                    "Extra textures on the skin material (old tattoos, detail normals, decals, shine). Ticked = shown on the skin, " +
+                    "unticked = hidden (in the preview and in the applied copy). Your original material keeps everything."), true);
+            EditorGUILayout.HelpBox("✔ = shown on the skin, empty = hidden. Hide layers that cover or blur your tattoo (old tattoos, skin decals, wet/shine effects).", MessageType.None);
             if (!showSkinLayers) return;
             EditorGUI.indentLevel++;
             foreach (var prop in props)
             {
                 bool off = project.hiddenProperties.Contains(prop);
-                bool now = EditorGUILayout.ToggleLeft($"{prop}  ({m.GetTexture(prop).name})", off);
+                bool now = !EditorGUILayout.ToggleLeft($"{prop}  ({m.GetTexture(prop).name})", !off);
                 if (now != off)
                 {
                     Undo.RecordObject(project, "InkLink skin layer");
