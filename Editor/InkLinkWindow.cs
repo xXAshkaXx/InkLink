@@ -1,0 +1,376 @@
+using System;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEngine;
+
+namespace InkLink
+{
+    public class InkLinkWindow : EditorWindow
+    {
+        [SerializeField] Animator avatar;
+        [SerializeField] SkinnedMeshRenderer body;
+        [SerializeField] InkLinkProject project;
+        [SerializeField] bool livePreview = true;
+        [SerializeField] int selectedLayer;
+        Vector2 scroll;
+
+        InkLinkBaker baker;
+        SerializedObject so;
+        MaterialPropertyBlock mpb;
+        string error;
+        float sharedUv;
+        bool dirty = true;
+
+        [MenuItem("Tools/InkLink/Tattoo Studio")]
+        public static void Open() => GetWindow<InkLinkWindow>("InkLink").minSize = new Vector2(360, 480);
+
+        void OnEnable()
+        {
+            SceneView.duringSceneGui += OnSceneGUI;
+            Undo.undoRedoPerformed += MarkDirty;
+            if (!avatar) TryPickFromSelection();
+        }
+
+        void OnDisable()
+        {
+            SceneView.duringSceneGui -= OnSceneGUI;
+            Undo.undoRedoPerformed -= MarkDirty;
+            ClearPreview();
+            DisposeBaker();
+        }
+
+        void MarkDirty() { dirty = true; Repaint(); }
+
+        void TryPickFromSelection()
+        {
+            var go = Selection.activeGameObject;
+            if (!go) return;
+            var a = go.GetComponentInParent<Animator>();
+            if (a && a.isHuman) { avatar = a; body = GuessBody(a); }
+        }
+
+        static SkinnedMeshRenderer GuessBody(Animator a)
+        {
+            var all = a.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            var named = all.FirstOrDefault(r => r.name.IndexOf("body", StringComparison.OrdinalIgnoreCase) >= 0);
+            return named ? named : all.OrderByDescending(r => r.sharedMesh ? r.sharedMesh.vertexCount : 0).FirstOrDefault();
+        }
+
+        void DisposeBaker() { baker?.Dispose(); baker = null; }
+
+        // ---------------------------------------------------------------- GUI
+        void OnGUI()
+        {
+            scroll = EditorGUILayout.BeginScrollView(scroll);
+            EditorGUILayout.Space(4);
+            EditorGUILayout.LabelField("InkLink  ·  tattoo studio", EditorStyles.boldLabel);
+
+            EditorGUI.BeginChangeCheck();
+            avatar = (Animator)EditorGUILayout.ObjectField(new GUIContent("Avatar", "The avatar root (needs a Humanoid rig)."), avatar, typeof(Animator), true);
+            if (EditorGUI.EndChangeCheck()) { ClearPreview(); DisposeBaker(); body = avatar ? GuessBody(avatar) : null; project = null; }
+
+            if (!avatar) { EditorGUILayout.HelpBox("Drag your avatar here (or select it in the scene and reopen the window).", MessageType.Info); EditorGUILayout.EndScrollView(); return; }
+            if (!avatar.isHuman) { EditorGUILayout.HelpBox("This avatar's rig is not Humanoid. Set Rig > Animation Type to Humanoid on the model.", MessageType.Error); EditorGUILayout.EndScrollView(); return; }
+
+            EditorGUI.BeginChangeCheck();
+            body = (SkinnedMeshRenderer)EditorGUILayout.ObjectField(new GUIContent("Body mesh", "The skinned mesh that has the skin."), body, typeof(SkinnedMeshRenderer), true);
+            if (EditorGUI.EndChangeCheck()) { ClearPreview(); DisposeBaker(); }
+            if (!body) { EditorGUILayout.EndScrollView(); return; }
+
+            DrawProjectField();
+            if (!project) { EditorGUILayout.EndScrollView(); return; }
+
+            if (so == null || so.targetObject != project) so = new SerializedObject(project);
+            so.Update();
+
+            // material slot + texture property
+            var mats = body.sharedMaterials;
+            var slotNames = mats.Select((m, i) => $"{i}: {(m ? m.name : "(empty)")}").ToArray();
+            EditorGUI.BeginChangeCheck();
+            int slot = EditorGUILayout.Popup(new GUIContent("Skin material", "Material slot that holds the skin texture."), project.materialSlot, slotNames);
+            if (EditorGUI.EndChangeCheck())
+            {
+                Undo.RecordObject(project, "InkLink slot");
+                ClearPreview();
+                project.materialSlot = slot;
+                project.originalMaterial = mats[slot];
+                DisposeBaker();
+                so.Update();
+            }
+            using (new EditorGUI.DisabledScope(true))
+                EditorGUILayout.ObjectField("Original material", project.originalMaterial, typeof(Material), false);
+            DrawTextureProperty();
+
+            EnsureBaker();
+            if (error != null) EditorGUILayout.HelpBox(error, MessageType.Error);
+
+            EditorGUILayout.Space(6);
+            EditorGUI.BeginChangeCheck();
+            DrawLayers();
+            bool changed = EditorGUI.EndChangeCheck();
+            so.ApplyModifiedProperties();
+            if (changed) dirty = true;
+
+            EditorGUILayout.Space(6);
+            EditorGUI.BeginChangeCheck();
+            livePreview = EditorGUILayout.ToggleLeft(new GUIContent("Live preview on the avatar", "Shows the tattoos on the avatar without changing any files."), livePreview);
+            if (EditorGUI.EndChangeCheck()) { if (livePreview) dirty = true; else ClearPreview(); }
+
+            if (sharedUv > 0.05f)
+                EditorGUILayout.HelpBox($"About {sharedUv:P0} of this body part's texture is shared with the other side (mirrored UVs). " +
+                                        "A tattoo there will show up on both sides. That's how the avatar was made - pick another spot or accept the mirror.", MessageType.Warning);
+
+            EditorGUILayout.Space(6);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                using (new EditorGUI.DisabledScope(baker == null || project.layers.Count == 0))
+                    if (GUILayout.Button(new GUIContent("Apply to avatar", "Saves a new texture + material copy and puts it on the avatar. Your original files are not touched."), GUILayout.Height(28))) Apply();
+                using (new EditorGUI.DisabledScope(!project.originalMaterial))
+                    if (GUILayout.Button(new GUIContent("Restore original", "Puts the original material back on the avatar."), GUILayout.Height(28))) RestoreOriginal();
+            }
+            if (project.outputTexture)
+                using (new EditorGUI.DisabledScope(true))
+                {
+                    EditorGUILayout.ObjectField("Last output texture", project.outputTexture, typeof(Texture2D), false);
+                    EditorGUILayout.ObjectField("Last output material", project.outputMaterial, typeof(Material), false);
+                }
+
+            EditorGUILayout.EndScrollView();
+
+            if (dirty && livePreview) UpdatePreview();
+        }
+
+        void DrawProjectField()
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUI.BeginChangeCheck();
+                project = (InkLinkProject)EditorGUILayout.ObjectField(new GUIContent("Project", "Saved tattoo setup for this avatar. Keep it to tweak later."), project, typeof(InkLinkProject), false);
+                if (EditorGUI.EndChangeCheck()) { ClearPreview(); DisposeBaker(); so = null; dirty = true; }
+                if (GUILayout.Button("New", GUILayout.Width(50))) CreateProject();
+            }
+            if (!project) EditorGUILayout.HelpBox("Click New to start a tattoo project for this avatar.", MessageType.Info);
+        }
+
+        void DrawTextureProperty()
+        {
+            var m = project.originalMaterial;
+            if (!m) return;
+            var props = m.GetTexturePropertyNames().Where(p => m.GetTexture(p) is Texture2D).ToArray();
+            if (props.Length == 0) { EditorGUILayout.HelpBox("This material has no textures - is it the right slot?", MessageType.Warning); return; }
+            int idx = Mathf.Max(0, Array.IndexOf(props, project.textureProperty));
+            EditorGUI.BeginChangeCheck();
+            idx = EditorGUILayout.Popup(new GUIContent("Skin texture", "Which texture of the material gets the tattoos (usually _MainTex / Main Texture)."), idx, props);
+            if (EditorGUI.EndChangeCheck() || project.textureProperty != props[idx])
+            {
+                Undo.RecordObject(project, "InkLink texture");
+                ClearPreview();
+                project.textureProperty = props[idx];
+                dirty = true;
+                so.Update();
+            }
+            using (new EditorGUI.DisabledScope(true))
+                EditorGUILayout.ObjectField(" ", m.GetTexture(project.textureProperty), typeof(Texture2D), false, GUILayout.Height(18));
+        }
+
+        void DrawLayers()
+        {
+            var layers = so.FindProperty("layers");
+            EditorGUILayout.LabelField("Tattoos", EditorStyles.boldLabel);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button("+ Add tattoo")) { layers.arraySize++; var l = layers.GetArrayElementAtIndex(layers.arraySize - 1); ResetLayer(l, layers.arraySize); selectedLayer = layers.arraySize - 1; }
+                using (new EditorGUI.DisabledScope(layers.arraySize == 0))
+                {
+                    if (GUILayout.Button("Duplicate")) { layers.InsertArrayElementAtIndex(selectedLayer); selectedLayer++; }
+                    if (GUILayout.Button("Delete")) { layers.DeleteArrayElementAtIndex(selectedLayer); selectedLayer = Mathf.Max(0, selectedLayer - 1); }
+                }
+            }
+            if (layers.arraySize == 0) { EditorGUILayout.HelpBox("Add a tattoo, drop in a PNG (transparent background works best) and pick a body part.", MessageType.Info); return; }
+
+            selectedLayer = Mathf.Clamp(selectedLayer, 0, layers.arraySize - 1);
+            var names = Enumerable.Range(0, layers.arraySize).Select(i =>
+            {
+                var e = layers.GetArrayElementAtIndex(i);
+                return $"{i + 1}. {e.FindPropertyRelative("name").stringValue}{(e.FindPropertyRelative("enabled").boolValue ? "" : " (off)")}";
+            }).ToArray();
+            selectedLayer = GUILayout.SelectionGrid(selectedLayer, names, 1);
+
+            var el = layers.GetArrayElementAtIndex(selectedLayer);
+            EditorGUILayout.Space(4);
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                Prop(el, "enabled"); Prop(el, "name"); Prop(el, "image");
+                var bone = el.FindPropertyRelative("bone");
+                var opts = InkLinkBaker.Placeable.Where(b => avatar.GetBoneTransform(b)).ToArray();
+                int cur = Mathf.Max(0, Array.IndexOf(opts, (HumanBodyBones)bone.intValue));
+                cur = EditorGUILayout.Popup(new GUIContent("Body part"), cur, opts.Select(Nice).ToArray());
+                bone.intValue = (int)opts[cur];
+                Prop(el, "mode", "Shape");
+                Prop(el, "along", "Along (0 = top/start, 1 = end)");
+                Prop(el, "around", "Around (°, 0 = front)");
+                Prop(el, "widthCm", "Width (cm)");
+                Prop(el, "heightCm", "Height (cm, 0 = auto)");
+                Prop(el, "rotation", "Rotation (°)");
+                Prop(el, "mirror"); Prop(el, "opacity"); Prop(el, "tint");
+                Prop(el, "limitToBodyPart", "Only this body part");
+                Prop(el, "includeNeighbours", "…and its neighbours");
+            }
+        }
+
+        static string Nice(HumanBodyBones b)
+        {
+            switch (b)
+            {
+                case HumanBodyBones.Hips: return "Hips / lower belly";
+                case HumanBodyBones.Spine: return "Belly / lower back";
+                case HumanBodyBones.Chest: return "Chest / back";
+                case HumanBodyBones.UpperChest: return "Upper chest / shoulder blades";
+                case HumanBodyBones.LeftUpperLeg: return "Left thigh";
+                case HumanBodyBones.RightUpperLeg: return "Right thigh";
+                case HumanBodyBones.LeftLowerLeg: return "Left shin / calf";
+                case HumanBodyBones.RightLowerLeg: return "Right shin / calf";
+                case HumanBodyBones.LeftUpperArm: return "Left upper arm";
+                case HumanBodyBones.RightUpperArm: return "Right upper arm";
+                case HumanBodyBones.LeftLowerArm: return "Left forearm";
+                case HumanBodyBones.RightLowerArm: return "Right forearm";
+                default: return ObjectNames.NicifyVariableName(b.ToString());
+            }
+        }
+
+        static void Prop(SerializedProperty el, string name, string label = null)
+        {
+            var p = el.FindPropertyRelative(name);
+            if (label == null) EditorGUILayout.PropertyField(p);
+            else EditorGUILayout.PropertyField(p, new GUIContent(label, p.tooltip));
+        }
+
+        static void ResetLayer(SerializedProperty l, int n)
+        {
+            var d = new InkLayer();
+            l.FindPropertyRelative("enabled").boolValue = d.enabled;
+            l.FindPropertyRelative("name").stringValue = $"Tattoo {n}";
+            l.FindPropertyRelative("image").objectReferenceValue = null;
+            l.FindPropertyRelative("bone").intValue = (int)d.bone;
+            l.FindPropertyRelative("mode").intValue = (int)d.mode;
+            l.FindPropertyRelative("along").floatValue = d.along;
+            l.FindPropertyRelative("around").floatValue = d.around;
+            l.FindPropertyRelative("widthCm").floatValue = d.widthCm;
+            l.FindPropertyRelative("heightCm").floatValue = d.heightCm;
+            l.FindPropertyRelative("rotation").floatValue = d.rotation;
+            l.FindPropertyRelative("mirror").boolValue = d.mirror;
+            l.FindPropertyRelative("opacity").floatValue = d.opacity;
+            l.FindPropertyRelative("tint").colorValue = d.tint;
+            l.FindPropertyRelative("limitToBodyPart").boolValue = d.limitToBodyPart;
+            l.FindPropertyRelative("includeNeighbours").boolValue = d.includeNeighbours;
+        }
+
+        // ---------------------------------------------------------------- logic
+        void CreateProject()
+        {
+            var p = CreateInstance<InkLinkProject>();
+            int slot = 0;
+            var mats = body.sharedMaterials;
+            // the slot with the biggest main texture is usually the skin
+            int best = -1;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                var t = mats[i] && mats[i].HasProperty("_MainTex") ? mats[i].GetTexture("_MainTex") : null;
+                int size = t ? t.width * t.height : 0;
+                if (size > best) { best = size; slot = i; }
+            }
+            p.materialSlot = slot;
+            p.originalMaterial = mats.Length > slot ? mats[slot] : null;
+            p.rendererPath = AnimationUtility.CalculateTransformPath(body.transform, avatar.transform);
+            string path = AssetDatabase.GenerateUniqueAssetPath($"{InkLinkApply.OutputFolder(avatar)}/{avatar.name} tattoos.asset");
+            AssetDatabase.CreateAsset(p, path);
+            AssetDatabase.SaveAssets();
+            project = p; so = null; dirty = true;
+            EditorGUIUtility.PingObject(p);
+        }
+
+        void EnsureBaker()
+        {
+            if (baker != null && baker.slot == project.materialSlot && baker.renderer == body) return;
+            DisposeBaker();
+            try
+            {
+                baker = new InkLinkBaker(avatar, body, project.materialSlot);
+                error = null;
+                dirty = true;
+            }
+            catch (Exception e) { error = e.Message; baker = null; }
+        }
+
+        Texture BaseTexture() => InkLinkApply.BaseTexture(project);
+
+        void UpdatePreview()
+        {
+            dirty = false;
+            if (baker == null || !project) return;
+            try
+            {
+                var rt = baker.Bake(BaseTexture(), project.layers);
+                mpb ??= new MaterialPropertyBlock();
+                foreach (int s in baker.slots)
+                {
+                    body.GetPropertyBlock(mpb, s);
+                    mpb.SetTexture(project.textureProperty, rt);
+                    body.SetPropertyBlock(mpb, s);
+                }
+                var sel = project.layers.Count > selectedLayer ? project.layers[selectedLayer] : null;
+                sharedUv = sel != null && sel.limitToBodyPart ? baker.SharedUvFraction(sel) : 0;
+                error = null;
+                SceneView.RepaintAll();
+            }
+            catch (Exception e) { error = e.Message; }
+        }
+
+        void ClearPreview()
+        {
+            if (body && project)
+                foreach (int s in InkLinkBaker.SlotsSharing(body, project.materialSlot))
+                    body.SetPropertyBlock(new MaterialPropertyBlock(), s);
+            SceneView.RepaintAll();
+        }
+
+        void Apply()
+        {
+            try
+            {
+                ClearPreview();
+                var path = InkLinkApply.Apply(project, avatar, body, baker);
+                dirty = true;
+                EditorGUIUtility.PingObject(AssetDatabase.LoadAssetAtPath<Texture2D>(path));
+            }
+            catch (Exception e) { EditorUtility.DisplayDialog("InkLink", e.Message, "OK"); }
+        }
+
+        void RestoreOriginal()
+        {
+            ClearPreview();
+            InkLinkApply.Restore(project, body);
+            livePreview = false;
+        }
+
+        // ---------------------------------------------------------------- scene view helpers
+        void OnSceneGUI(SceneView sv)
+        {
+            if (baker == null || !project || project.layers.Count == 0) return;
+            var l = project.layers[Mathf.Clamp(selectedLayer, 0, project.layers.Count - 1)];
+            if (!avatar.GetBoneTransform(l.bone)) return;
+            var f = baker.GetFrame(l.bone);
+            float r = baker.Radius(l, f);
+            var up = f.axis * f.upSign;
+            var center = f.origin + f.axis * (l.along * f.length);
+            float a = l.around * Mathf.Deg2Rad;
+            var dir = Mathf.Cos(a) * f.fwd + Mathf.Sin(a) * f.side;
+            Handles.color = new Color(0.2f, 1f, 0.4f, 0.9f);
+            Handles.DrawLine(f.origin, f.origin + f.axis * f.length, 2f);
+            Handles.DrawWireDisc(center, up, r);
+            Handles.DrawLine(center, center + dir * r * 1.6f, 3f);
+            Handles.Label(center + dir * r * 1.7f, l.name);
+        }
+    }
+}

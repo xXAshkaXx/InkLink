@@ -1,0 +1,80 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace InkLink
+{
+    public enum InkShape
+    {
+        [Tooltip("Wraps around the limb like a label on a bottle. Best for arms, legs and the torso.")]
+        Wrap = 0,
+        [Tooltip("Flat projection from one direction, like a sticker. Best for flat areas (chest, back, belly).")]
+        Flat = 1,
+    }
+
+    /// <summary>One tattoo: an image placed on one body part.</summary>
+    [Serializable]
+    public class InkLayer
+    {
+        public bool enabled = true;
+        public string name = "Tattoo";
+        public Texture2D image;
+
+        [Tooltip("Body part the tattoo sits on.")]
+        public HumanBodyBones bone = HumanBodyBones.LeftLowerLeg;
+        public InkShape mode = InkShape.Wrap;
+
+        [Tooltip("Where along the body part (0 = start of the bone, 1 = end).")]
+        [Range(-0.25f, 1.25f)] public float along = 0.5f;
+        [Tooltip("Where around the body part, in degrees. 0 = front, 90 = avatar's right side, 180 = back, -90 = left side.")]
+        [Range(-180f, 180f)] public float around = 0f;
+        [Tooltip("Size on the body, in centimeters (width). Height follows the image's aspect ratio unless set below.")]
+        [Range(1f, 120f)] public float widthCm = 10f;
+        [Tooltip("Height in centimeters. 0 = keep the image's aspect ratio.")]
+        [Range(0f, 120f)] public float heightCm = 0f;
+        [Tooltip("Rotation on the skin, in degrees.")]
+        [Range(-180f, 180f)] public float rotation = 0f;
+        public bool mirror = false;
+        [Range(0f, 1f)] public float opacity = 1f;
+        public Color tint = Color.white;
+
+        [Tooltip("Only paint skin that moves with this body part (and its neighbours). Stops a leg tattoo leaking onto the other leg or the hands.")]
+        public bool limitToBodyPart = true;
+        [Tooltip("Also allow the neighbouring body parts (e.g. knee area for a shin tattoo), so big tattoos can cross joints.")]
+        public bool includeNeighbours = true;
+
+        public float HeightMeters
+        {
+            get
+            {
+                if (heightCm > 0.01f) return heightCm / 100f;
+                float aspect = image ? (float)image.height / Mathf.Max(1, image.width) : 1f;
+                return widthCm / 100f * aspect;
+            }
+        }
+
+        public InkLayer Clone() => (InkLayer)MemberwiseClone();
+    }
+
+    /// <summary>
+    /// Everything InkLink needs to rebuild a tattooed texture: which avatar/mesh/material slot and the tattoo layers.
+    /// Saved as an asset so you can come back and tweak later.
+    /// </summary>
+    [CreateAssetMenu(menuName = "InkLink/Tattoo Project", fileName = "New InkLink Project")]
+    public class InkLinkProject : ScriptableObject
+    {
+        [Tooltip("Original (un-tattooed) material of the body slot. InkLink always builds from this, never overwrites it.")]
+        public Material originalMaterial;
+        [Tooltip("Texture property of the body material that holds the skin colour.")]
+        public string textureProperty = "_MainTex";
+        [Tooltip("Material slot (sub-mesh) of the body renderer.")]
+        public int materialSlot = 0;
+        [Tooltip("Path of the body renderer inside the avatar (so the project survives scene reloads).")]
+        public string rendererPath = "";
+        public List<InkLayer> layers = new List<InkLayer>();
+
+        [Header("Output (filled in by Apply)")]
+        public Texture2D outputTexture;
+        public Material outputMaterial;
+    }
+}
