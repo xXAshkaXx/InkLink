@@ -32,6 +32,7 @@ Shader "Hidden/InkLink/Bake"
     float  _Rot;         // in-plane rotation (rad)
     float  _Radius;      // limb radius used to turn angles into meters
     float  _MaxRadius;   // ignore surface farther than this from the axis
+    float  _SkipBreasts; // 1 = leave skin moving with breast bones bare (vertex colour G)
     float  _UseMask;     // 1 = only vertices weighted to the chosen bone(s)
     float3 _MidPoint;    // a point on the body's centre plane (hips)
     float3 _MidNormal;   // avatar's right direction
@@ -45,7 +46,7 @@ Shader "Hidden/InkLink/Bake"
     float4 _Tint;
 
     struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float4 color : COLOR; float4 uv2 : TEXCOORD1; };
-    struct v2f { float4 pos : SV_POSITION; float3 wpos : TEXCOORD0; float3 wnrm : TEXCOORD1; float mask : TEXCOORD2; float4 dem : TEXCOORD3; };
+    struct v2f { float4 pos : SV_POSITION; float3 wpos : TEXCOORD0; float3 wnrm : TEXCOORD1; float mask : TEXCOORD2; float breast : TEXCOORD4; float4 dem : TEXCOORD3; };
 
     float4 UvToClip(float2 uv)
     {
@@ -63,6 +64,7 @@ Shader "Hidden/InkLink/Bake"
         o.wpos = v.vertex.xyz;   // mesh is pre-baked into world space on the CPU
         o.wnrm = v.normal;
         o.mask = v.color.r;
+        o.breast = v.color.g;
         o.dem = v.uv2;
         return o;
     }
@@ -101,7 +103,7 @@ Shader "Hidden/InkLink/Bake"
             float2 pc = i.dem.xy;
             float2 gxc = ddx(pc), gyc = ddy(pc);
             if (i.dem.w < 0.999) return 0;
-            if (_UseMask > 0.5 && i.mask < 0.5) return 0;
+            if ((_UseMask > 0.5 && i.mask < 0.5) || (_SkipBreasts > 0.5 && i.breast > 0.4)) return 0;
             if (_MidSide != 0 && _MidSide * dot(i.wpos - _MidPoint, _MidNormal) < 0) return 0;
             return SampleDecal(pc, gxc, gyc);
         }
@@ -117,7 +119,7 @@ Shader "Hidden/InkLink/Bake"
             float2 gx = float2(ddx(x), ddx(y)), gy = float2(ddy(x), ddy(y));
             if (abs(gx.x) > circ * 0.25) gx.x -= sign(gx.x) * circ;
             if (abs(gy.x) > circ * 0.25) gy.x -= sign(gy.x) * circ;
-            if ((_UseMask > 0.5 && i.mask < 0.5) || radial > _MaxRadius) return 0;
+            if ((_UseMask > 0.5 && i.mask < 0.5) || (_SkipBreasts > 0.5 && i.breast > 0.4) || radial > _MaxRadius) return 0;
             // a left/right limb tattoo never crosses the body's centre line (e.g. between the legs)
             if (_MidSide != 0 && _MidSide * dot(i.wpos - _MidPoint, _MidNormal) < 0) return 0;
             // a tattoo wider than the limb keeps wrapping and overlaps itself, like a long sticker round a bottle:
@@ -137,7 +139,7 @@ Shader "Hidden/InkLink/Bake"
             float3 t = -sin(_Angle) * _Fwd + cos(_Angle) * _Side;
             float x = -dot(r, t);
             float2 gx = float2(ddx(x), ddx(y)), gy = float2(ddy(x), ddy(y));
-            if ((_UseMask > 0.5 && i.mask < 0.5) || radial > _MaxRadius) return 0;
+            if ((_UseMask > 0.5 && i.mask < 0.5) || (_SkipBreasts > 0.5 && i.breast > 0.4) || radial > _MaxRadius) return 0;
             if (_MidSide != 0 && _MidSide * dot(i.wpos - _MidPoint, _MidNormal) < 0) return 0;
             if (dot(r, d) <= 0 || dot(normalize(i.wnrm), d) < 0.15) return 0;
             return SampleDecal(float2(x, y), gx, gy);

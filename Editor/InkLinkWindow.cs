@@ -408,6 +408,12 @@ namespace InkLink
                 using (new EditorGUI.DisabledScope(!el.FindPropertyRelative("limitToBodyPart").boolValue))
                     Prop(el, "spread", "Spread to nearby parts");
                 Prop(el, "stopAtCentre", "Stop at body centre");
+                if (IsTorsoBone((HumanBodyBones)el.FindPropertyRelative("bone").intValue) || el.FindPropertyRelative("skipBreasts").boolValue)
+                {
+                    Prop(el, "skipBreasts", "Leave breasts bare");
+                    if (el.FindPropertyRelative("skipBreasts").boolValue && avatar && !InkLinkBaker.HasBreastBones(body))
+                        EditorGUILayout.HelpBox("This avatar has no breast bones (Breast / Boob / Bust), so there is nothing to leave out.", MessageType.Info);
+                }
             }
             DrawGlow(el);
         }
@@ -683,6 +689,7 @@ namespace InkLink
             l.FindPropertyRelative("limitToBodyPart").boolValue = d.limitToBodyPart;
             l.FindPropertyRelative("spread").intValue = d.spread;
             l.FindPropertyRelative("stopAtCentre").boolValue = d.stopAtCentre;
+            l.FindPropertyRelative("skipBreasts").boolValue = d.skipBreasts;
             l.FindPropertyRelative("glow").boolValue = d.glow;
             l.FindPropertyRelative("glowArea").intValue = (int)d.glowArea;
             var keys = l.FindPropertyRelative("glowPickedColours");

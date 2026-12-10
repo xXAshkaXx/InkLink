@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Leave breasts bare** for chest/belly tattoos: skin that moves with breast bones (Breast / Boob / Bust...) stays without ink.
 - Wrap shape: **Fill all around**: the image goes exactly once round the limb at every height, so a thigh that gets thicker towards the hip has no gap/straight edge.
 
 ## 0.5.0 (2026-12-10)

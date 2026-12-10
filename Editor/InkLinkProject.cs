@@ -158,6 +158,8 @@ namespace InkLink
         [Range(0, 5)] public int spread = 1;
         [Tooltip("Left/right arm or leg tattoos stop at the body's centre line (e.g. between the legs). Off = the tattoo flows naturally, but can creep a little onto the other side in the crotch/armpit area.")]
         public bool stopAtCentre = false;
+        [Tooltip("Leaves the breasts bare (skin that moves with breast bones: Breast / Boob / Bust...). For chest and belly pieces.")]
+        public bool skipBreasts = false;
 
         // ---- glow & AudioLink (tattoo layer only) ----
         [Tooltip("Lets the tattoo (or parts of it) glow, optionally to the music with AudioLink. Needs the Tattoo layer output (PC).")]

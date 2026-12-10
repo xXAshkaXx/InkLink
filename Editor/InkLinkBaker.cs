@@ -294,26 +294,36 @@ namespace InkLink
         static bool IsTorso(HumanBodyBones b) =>
             b == HumanBodyBones.Hips || b == HumanBodyBones.Spine || b == HumanBodyBones.Chest || b == HumanBodyBones.UpperChest;
 
+        static readonly string[] BreastWords = { "breast", "boob", "bust", "oppai", "mune", "tits" };
+        static bool IsBreastBone(Transform b) => b && BreastWords.Any(w => b.name.IndexOf(w, System.StringComparison.OrdinalIgnoreCase) >= 0);
+        public static bool HasBreastBones(SkinnedMeshRenderer r) => r && r.bones.Any(IsBreastBone);
+
+        // G channel of the mask: how much each vertex moves with breast bones (for "Leave breasts bare")
         Color32[] Mask(InkLayer l)
         {
             string key = $"{l.bone}|{l.spread}";
             if (_maskCache.TryGetValue(key, out var c)) return c;
             var set = MaskBones(l);
             var own = _boneOwner.Select(o => o && set.Contains(o)).ToArray();
+            var breast = renderer.bones.Select(IsBreastBone).ToArray();
             c = new Color32[_verts.Length];
             for (int i = 0; i < c.Length; i++)
             {
-                float w = 0;
+                float w = 0, bwt = 0;
                 if (i < _weights.Length)
                 {
                     var bw = _weights[i];
+                    if (bw.weight0 > 0 && breast[bw.boneIndex0]) bwt += bw.weight0;
+                    if (bw.weight1 > 0 && breast[bw.boneIndex1]) bwt += bw.weight1;
+                    if (bw.weight2 > 0 && breast[bw.boneIndex2]) bwt += bw.weight2;
+                    if (bw.weight3 > 0 && breast[bw.boneIndex3]) bwt += bw.weight3;
                     if (bw.weight0 > 0 && own[bw.boneIndex0]) w += bw.weight0;
                     if (bw.weight1 > 0 && own[bw.boneIndex1]) w += bw.weight1;
                     if (bw.weight2 > 0 && own[bw.boneIndex2]) w += bw.weight2;
                     if (bw.weight3 > 0 && own[bw.boneIndex3]) w += bw.weight3;
                 }
                 byte v = (byte)Mathf.Clamp(Mathf.RoundToInt(w * 255), 0, 255);
-                c[i] = new Color32(v, v, v, 255);
+                c[i] = new Color32(v, (byte)Mathf.Clamp(Mathf.RoundToInt(bwt * 255), 0, 255), v, 255);
             }
             _maskCache[key] = c;
             return c;
@@ -415,6 +425,7 @@ namespace InkLink
                 // for "Only this body part" = off (stops a leg tattoo jumping onto the other leg)
                 _mat.SetFloat("_MaxRadius", l.limitToBodyPart ? 10f : Mathf.Max(radius * 2.5f, 0.04f));
                 _mat.SetFloat("_UseMask", l.limitToBodyPart ? 1 : 0);
+                _mat.SetFloat("_SkipBreasts", l.skipBreasts ? 1 : 0);
                 var hips = avatar.GetBoneTransform(HumanBodyBones.Hips);
                 string bn = l.bone.ToString();
                 _mat.SetVector("_MidPoint", hips ? hips.position : avatar.transform.position);
@@ -663,6 +674,7 @@ namespace InkLink
             for (int i = 0; i < _verts.Length; i++)
             {
                 if (l.limitToBodyPart && mask[i].r < 128) continue;
+                if (l.skipBreasts && mask[i].g >= 100) continue;
                 var q = _verts[i] - f.origin;
                 float along = Vector3.Dot(q, axisU);
                 var r = q - along * axisU;
