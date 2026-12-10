@@ -63,6 +63,12 @@ namespace InkLink
         }
 
         /// <summary>Temporarily hides all other renderers of the avatar (forceRenderingOff is not saved with the scene).</summary>
+        bool IsTattooLayer(Renderer r)
+        {
+            var root = InkLinkApply.FindTattooRoot(body);
+            return root && r.transform.IsChildOf(root);
+        }
+
         void SetBodyOnly(bool on)
         {
             foreach (var r in hidden) if (r) r.forceRenderingOff = false;
@@ -70,7 +76,7 @@ namespace InkLink
             bodyOnly = on && avatar && body;
             if (!bodyOnly) { SceneView.RepaintAll(); return; }
             foreach (var r in avatar.GetComponentsInChildren<Renderer>(false))
-                if (r != body && r != previewSmr && r.name != InkLinkApply.LayerObjectName && !r.forceRenderingOff) { r.forceRenderingOff = true; hidden.Add(r); }
+                if (r != body && r != previewSmr && !IsTattooLayer(r) && !r.forceRenderingOff) { r.forceRenderingOff = true; hidden.Add(r); }
             SceneView.RepaintAll();
         }
 
@@ -520,7 +526,7 @@ namespace InkLink
         // ---- live preview of the tattoo layer (temporary, never saved) ----
         GameObject previewGo; SkinnedMeshRenderer previewSmr; Mesh previewMesh;
         readonly List<Material> previewMats = new List<Material>();
-        SkinnedMeshRenderer hiddenRealLayer;
+        readonly List<Renderer> hiddenRealLayer = new List<Renderer>();
 
         void UpdateLayerPreview()
         {
@@ -546,8 +552,10 @@ namespace InkLink
             for (int i = 0; i < used.Count; i++) InkLinkApply.SetupLayerMaterial(previewMats[i], used[i]);
             previewSmr.sharedMaterials = previewMats.Take(used.Count).ToArray();
             // the applied layer would double up with the preview: hide it while previewing
-            var real = InkLinkApply.FindTattooLayer(body);
-            if (real && real != hiddenRealLayer && !real.forceRenderingOff) { real.forceRenderingOff = true; hiddenRealLayer = real; }
+            var root = InkLinkApply.FindTattooRoot(body);
+            if (root)
+                foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+                    if (!r.forceRenderingOff) { r.forceRenderingOff = true; hiddenRealLayer.Add(r); }
         }
 
         void DestroyLayerPreview()
@@ -556,8 +564,8 @@ namespace InkLink
             if (previewMesh) DestroyImmediate(previewMesh);
             foreach (var m in previewMats) if (m) DestroyImmediate(m);
             previewMats.Clear(); previewGo = null; previewSmr = null; previewMesh = null;
-            if (hiddenRealLayer) hiddenRealLayer.forceRenderingOff = false;
-            hiddenRealLayer = null;
+            foreach (var r in hiddenRealLayer) if (r) r.forceRenderingOff = false;
+            hiddenRealLayer.Clear();
         }
 
         void ClearPreview()

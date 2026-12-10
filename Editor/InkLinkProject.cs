@@ -104,7 +104,8 @@ namespace InkLink
         public bool tattooLayer = false;
         [Tooltip("Tattoo layer only: other material slots of the body mesh the tattoo may continue onto (e.g. the face/head).")]
         public List<int> extraSlots = new List<int>();
-        public Mesh overlayMesh;
+        public Mesh overlayMesh;                       // (old single-mesh layer, cleaned up on Apply)
+        public List<Mesh> overlayMeshes = new List<Mesh>();
         public List<Material> overlayMaterials = new List<Material>();
     }
 }
