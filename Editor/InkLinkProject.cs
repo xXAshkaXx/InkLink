@@ -50,6 +50,22 @@ namespace InkLink
         WaveFromCentre = 3,
         [Tooltip("The music flows through the tattoo from left to right.")]
         WaveSideways = 4,
+        [Tooltip("Fills up from the bottom with the loudness, like an equaliser bar. Full on the drop.")]
+        VUMeter = 5,
+        [Tooltip("Random sparkles twinkle over the tattoo; more of them when the band is loud (try Treble).")]
+        Sparkle = 6,
+        [Tooltip("A beam sweeps round the tattoo's centre like a radar, brighter on the beat.")]
+        RadarSweep = 7,
+        [Tooltip("Rave strobe: chopped bars on the kick and a flickering, broken-neon look.")]
+        StrobeGlitch = 8,
+        [Tooltip("A double pulse (tu-dum) from every kick.")]
+        Heartbeat = 9,
+        [Tooltip("Slow breathing glow that also works without music. Chill.")]
+        Breathe = 10,
+        [Tooltip("The tattoo is split into 4 zones from the bottom up: bass, low mid, high mid, treble - each flashes on its own. Ignores Band.")]
+        FourBands = 11,
+        [Tooltip("The real sound wave of the music runs across the tattoo like an oscilloscope.")]
+        Waveform = 12,
     }
 
     /// <summary>One tattoo: an image placed on one body part.</summary>

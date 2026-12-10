@@ -37,7 +37,7 @@ Shader "InkLink/Tattoo Layer"
         _GlowBase ("Glow when quiet", Range(0,2)) = 0.15
         [Toggle] _AL ("AudioLink", Float) = 1
         [Enum(Bass,0,Low mid,1,High mid,2,Treble,3)] _ALBand ("Band", Float) = 0
-        [Enum(Pulse,0,Wave up,1,Wave down,2,Wave from centre,3,Wave sideways,4)] _ALMode ("Motion", Float) = 0
+        _ALMode ("Motion (0 Pulse, 1-4 Waves, 5 VU meter, 6 Sparkle, 7 Radar, 8 Strobe, 9 Heartbeat, 10 Breathe, 11 4 bands, 12 Waveform)", Range(0,12)) = 0
         [HideInInspector] _ALFake ("Editor preview clock (0 = off)", Float) = 0
     }
     SubShader
@@ -155,34 +155,98 @@ Shader "InkLink/Tattoo Layer"
                 return o;
             }
 
+            // ---------- AudioLink access (with a fake 120 BPM beat in the Unity editor preview)
             bool ALAvailable() { return _AudioTexture_TexelSize.z > 16; }
+            bool Fake() { return !ALAvailable() && _ALFake > 0.5; }
+            float Clock() { return _ALFake > 0.5 ? _ALFake : _Time.y; }
             float4 ALData(float2 xy) { return tex2Dlod(_AudioTexture, float4((floor(xy) + 0.5) * _AudioTexture_TexelSize.xy, 0, 0)); }
+            float Hash(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
+
+            // band level 0..1, `delay` 0..1 = how far back in the history (about 0.7 s)
+            float Band(float band, float delay)
+            {
+                if (ALAvailable())
+                {
+                    float x = delay * 60;
+                    return lerp(ALData(float2(x, band)).r, ALData(float2(x + 1, band)).r, frac(x));
+                }
+                if (Fake()) return exp(-6 * frac(Clock() * 2 - delay * 0.7 - band * 0.25));
+                return 0;
+            }
+
+            // smoothed loudness of a band 0..1 (for the VU meter)
+            float Smooth(float band)
+            {
+                if (ALAvailable()) return saturate(ALData(float2(4, 28 + band)).r);
+                if (Fake()) return 0.55 + 0.4 * sin(Clock() * 1.7 + band) * sin(Clock() * 0.6);
+                return 0;
+            }
+
+            // audio waveform -1..1 at position x (0..1)
+            float Waveform(float x)
+            {
+                if (ALAvailable()) { float i = floor(x * 511); return ALData(float2(fmod(i, 128), 6 + floor(i / 128))).r; }
+                if (Fake()) return 0.6 * sin(x * 25 + Clock() * 9) * sin(x * 7 - Clock() * 3) * (0.4 + Band(0, 0));
+                return 0;
+            }
 
             // 0..1 position used to move the music through the tattoo
             float MotionT(float2 uv)
             {
-                if (_ALMode < 0.5) return 0;
-                if (_ALMode < 1.5) return uv.y;
-                if (_ALMode < 2.5) return 1 - uv.y;
-                if (_ALMode < 3.5) return saturate(length(uv - 0.5) * 2);
-                return uv.x;
+                if (_ALMode > 0.5 && _ALMode < 1.5) return uv.y;
+                if (_ALMode > 1.5 && _ALMode < 2.5) return 1 - uv.y;
+                if (_ALMode > 2.5 && _ALMode < 3.5) return saturate(length(uv - 0.5) * 2);
+                if (_ALMode > 3.5 && _ALMode < 4.5) return uv.x;
+                return uv.y;
             }
 
-            // music level 0..1 at this spot (t = how far back in the AudioLink history)
-            float Audio(float t)
+            // glow level at this spot for the chosen motion (before Strength / Glow when quiet)
+            float Motion(float2 uv)
             {
-                if (ALAvailable())
+                float m = _ALMode, b = _ALBand, T = Clock();
+                if (m < 0.5) return Band(b, 0);                                   // Pulse
+                if (m < 4.5) return Band(b, MotionT(uv));                         // Waves
+                if (m < 5.5)                                                       // VU meter: fills up with the loudness
                 {
-                    float x = t * 60;
-                    float a = ALData(float2(x, _ALBand)).r, b = ALData(float2(x + 1, _ALBand)).r;
-                    return lerp(a, b, frac(x));
+                    float v = Smooth(b);
+                    return (1 - smoothstep(v - 0.02, v + 0.02, uv.y)) * (0.5 + 0.5 * v);
                 }
-                if (_ALFake > 0.5)   // Unity editor preview only: a fake 120 BPM beat so you can see the effect
+                if (m < 6.5)                                                       // Sparkle
                 {
-                    float ph = frac(_ALFake * 2 - t * 0.7 - _ALBand * 0.25);
-                    return exp(-6 * ph);
+                    float2 g = uv * 40, cell = floor(g);
+                    float h = Hash(cell);
+                    float n = floor(T * 4 + h * 10);
+                    float on = step(1 - (0.06 + 0.6 * Band(b, 0)), Hash(cell + n * 17.13));
+                    float dotShape = saturate(1 - length(frac(g) - 0.5) * 2.2);
+                    return on * dotShape * 2;
                 }
-                return 0;
+                if (m < 7.5)                                                       // Radar sweep
+                {
+                    float2 d = uv - 0.5;
+                    float ang = atan2(d.y, d.x) / 6.2832 + 0.5;
+                    float trail = frac(T * 0.5 - ang);
+                    return exp(-trail * 7) * (0.35 + Band(b, 0));
+                }
+                if (m < 8.5)                                                       // Strobe / glitch
+                {
+                    float frame = floor(T * 14);
+                    float a = Band(b, 0);
+                    float row = floor(uv.y * 22);
+                    float bars = step(Hash(float2(row, frame)), a * 1.2);            // chopped bars on the kick
+                    float neon = step(0.08, Hash(float2(frame, 7.7)));               // a broken neon tube: drops out now and then
+                    return max(bars, 0.35 * neon) * neon;
+                }
+                if (m < 9.5) return saturate(Band(b, 0) + 0.7 * Band(b, 0.22));    // Heartbeat: tu-dum from every kick
+                if (m < 10.5)                                                      // Breathe: slow, even without music
+                {
+                    float breath = 0.5 + 0.5 * sin(T * 1.3);
+                    return breath * breath * (0.7 + 0.6 * Smooth(b));
+                }
+                if (m < 11.5) return Band(clamp(floor(uv.y * 4), 0, 3), 0);       // 4 bands: bass at the bottom ... treble at the top
+                // Waveform: the real sound wave runs across the tattoo like an oscilloscope
+                float w = Waveform(uv.x);
+                float dist = abs(uv.y - (0.5 + w * 0.45));
+                return exp(-dist * 45) * 1.5;
             }
 
             float3 GlowTint(float t, float3 inkRgb)
@@ -228,9 +292,8 @@ Shader "InkLink/Tattoo Layer"
                     float4 raw = tex2Dgrad(_Decal, uv, dx, dy);
                     float a = InkAlpha(raw.a, uv);
                     float w = GlowWeight(uv, raw.rgb, dx, dy);
-                    float t = MotionT(uv);
-                    float level = _AL > 0.5 ? _GlowBase + Audio(t) * _GlowStrength : _GlowStrength * 0.5;
-                    float3 col = GlowTint(_ALMode < 0.5 ? uv.y : t, raw.rgb * _Tint.rgb * _Brightness) * level * w;
+                    float level = _AL > 0.5 ? _GlowBase + Motion(uv) * _GlowStrength : _GlowStrength * 0.5;
+                    float3 col = GlowTint(MotionT(uv), raw.rgb * _Tint.rgb * _Brightness) * level * w;
                     acc = float4(col * a, a) + acc * (1 - a);
                 }
                 return fixed4(acc.rgb, 0);
