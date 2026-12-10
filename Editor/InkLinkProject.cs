@@ -39,6 +39,16 @@ namespace InkLink
 
     public enum AudioBand { Bass = 0, LowMid = 1, HighMid = 2, Treble = 3 }
 
+    /// <summary>Chrono (like Poiyomi's Chrono types): the motion's own clock is driven by the music.</summary>
+    public enum ChronoMode
+    {
+        [InspectorName("Off (steady speed)")] Off = 0,
+        [InspectorName("Faster when the band is loud")] FasterWhenLoud = 1,
+        [InspectorName("Back and forth with the band")] BackAndForth = 2,
+        [InspectorName("Moves when quiet, stops on the beat")] StopsOnBeat = 3,
+        [InspectorName("Forward when quiet, backward on the beat")] BackwardOnBeat = 4,
+    }
+
     public enum AudioMotion
     {
         [Tooltip("The whole glowing part flashes on the beat.")]
@@ -94,6 +104,8 @@ namespace InkLink
         public AudioBand audioBand = AudioBand.Bass;
         public AudioMotion audioMotion = AudioMotion.Pulse;
         [Range(0.02f, 3f)] public float audioSpeed = 1f;
+        [Range(0.25f, 4f)] public float audioGain = 1f;
+        public ChronoMode chrono = ChronoMode.Off;
 
         /// <summary>The tattoo's own (first) glow as a GlowEffect.</summary>
         public static GlowEffect FromLayer(InkLayer l) => new GlowEffect
@@ -102,6 +114,7 @@ namespace InkLink
             glowTolerance = l.glowTolerance, glowMask = l.glowMask, glowColourMode = l.glowColourMode, glowColour = l.glowColour,
             glowStrength = l.glowStrength, glowBase = l.glowBase, audioLink = l.audioLink, ignoreMusic = l.ignoreMusic,
             audioBand = l.audioBand, audioMotion = l.audioMotion, audioSpeed = l.audioSpeed,
+            audioGain = l.audioGain, chrono = l.chrono,
         };
 
         public GlowEffect Clone()
@@ -189,6 +202,10 @@ namespace InkLink
         public bool ignoreMusic = false;
         [Tooltip("How fast the motion runs: below 1 = slower, down to almost standing still (e.g. a lazy wave), above 1 = faster. Pulse and Waveform just follow the music.")]
         [Range(0.02f, 3f)] public float audioSpeed = 1f;
+        [Tooltip("Sensitivity: boosts (or calms) the music before it drives the glow. Worlds send AudioLink at different levels - raise it if the glow barely reacts, lower it if it's always on.")]
+        [Range(0.25f, 4f)] public float audioGain = 1f;
+        [Tooltip("Chrono (like Poiyomi): the motion's speed follows the music instead of running steadily, e.g. waves/sparkles/radar race when the bass is loud. Needs AudioLink in the world.")]
+        public ChronoMode chrono = ChronoMode.Off;
         [Tooltip("More glow effects on the same tattoo, each with its own colours, motion and speed.")]
         public List<GlowEffect> moreGlows = new List<GlowEffect>();
 

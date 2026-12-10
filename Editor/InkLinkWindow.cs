@@ -481,9 +481,9 @@ namespace InkLink
                 Prop(el, "glowColourMode", "Glow colour");
                 var cm = (GlowColour)el.FindPropertyRelative("glowColourMode").enumValueIndex;
                 if (cm != GlowColour.InkColour) Prop(el, "glowColour", cm == GlowColour.Custom ? "Colour" : "Colour (no AudioLink)");
-                Prop(el, "glowStrength", "Strength");
-
                 Prop(el, "audioLink", "Animate (AudioLink)");
+                bool anim = el.FindPropertyRelative("audioLink").boolValue;
+                if (!anim) Prop(el, "glowStrength", "Strength");
                 if (el.FindPropertyRelative("audioLink").boolValue)
                 {
                     Prop(el, "ignoreMusic", "Ignore music (just animate)");
@@ -493,7 +493,18 @@ namespace InkLink
                     var spd = el.FindPropertyRelative("audioSpeed");
                     if (spd.floatValue <= 0) spd.floatValue = 1;                 // projects saved before the Speed setting
                     Prop(el, "audioSpeed", "Speed");
-                    Prop(el, "glowBase", "Glow when quiet");
+                    using (new EditorGUI.DisabledScope(noMusic))
+                    {
+                        var gain = el.FindPropertyRelative("audioGain");
+                        if (gain.floatValue <= 0) gain.floatValue = 1;
+                        Prop(el, "audioGain", "Sensitivity");
+                        Prop(el, "chrono", "Speed follows music (Chrono)");
+                    }
+                    EditorGUILayout.LabelField("Brightness", EditorStyles.miniBoldLabel);
+                    EditorGUI.indentLevel++;
+                    Prop(el, "glowBase", "Min (quiet)");
+                    Prop(el, "glowStrength", "Max (on the beat)");
+                    EditorGUI.indentLevel--;
                     if (glowIndex < 0) EditorGUILayout.HelpBox("Preview: a fake 120 BPM beat plays on the avatar so you can see the effect. " +
                         "In VRChat the glow follows the world's AudioLink (Bass = kicks, Treble = hi-hats). Worlds without AudioLink show the \"Glow when quiet\" level.", MessageType.None);
                 }
@@ -706,6 +717,8 @@ namespace InkLink
             l.FindPropertyRelative("audioMotion").intValue = (int)d.audioMotion;
             l.FindPropertyRelative("audioSpeed").floatValue = d.audioSpeed;
             l.FindPropertyRelative("ignoreMusic").boolValue = d.ignoreMusic;
+            l.FindPropertyRelative("audioGain").floatValue = d.audioGain;
+            l.FindPropertyRelative("chrono").enumValueIndex = (int)d.chrono;
             l.FindPropertyRelative("moreGlows").arraySize = 0;
         }
 

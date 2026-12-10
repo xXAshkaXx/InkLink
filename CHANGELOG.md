@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Glow AudioLink settings closer to Poiyomi: **Sensitivity** (boost/calm the world's music, fixes "it barely blinks" in quiet worlds), **Speed follows music (Chrono)** (waves/sparkle/radar/breathe race with the band, stop or step back on the beat), and **Brightness Min (quiet) / Max (on the beat)**.
 - AI Designer: **What should it NOT have?** is now right under the description (was hidden in Advanced), e.g. "skulls, blood, text".
 - **Leave breasts bare** for chest/belly tattoos: skin that moves with breast bones (Breast / Boob / Bust...) stays without ink.
 - Wrap shape: **Fill all around**: the image goes exactly once round the limb at every height, so a thigh that gets thicker towards the hip has no gap/straight edge.

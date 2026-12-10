@@ -42,6 +42,8 @@ Shader "InkLink/Tattoo Layer"
         _ALMode ("Motion (0 Pulse, 1-4 Waves, 5 VU meter, 6 Sparkle, 7 Radar, 8 Strobe glitch, 9 Heartbeat, 10 Breathe, 11 4 bands, 12 Waveform, 13 Strobe)", Range(0,13)) = 0
         [Toggle] _ALMusic ("Follow the music (off = just animate)", Float) = 1
         _ALSpeed ("Motion speed", Range(0.02, 3)) = 1
+        _ALGain ("Sensitivity", Range(0.25, 4)) = 1
+        [Enum(Off,0,Faster when loud,1,Back and forth,2,Stops on the beat,3,Backward on the beat,4)] _ALChrono ("Speed follows music (Chrono)", Float) = 0
         [HideInInspector] _ALFake ("Editor preview clock (0 = off)", Float) = 0
     }
     SubShader
@@ -55,7 +57,7 @@ Shader "InkLink/Tattoo Layer"
         float4 _Tint, _SkinColor, _GlowColor;
         float4 _GlowKey0, _GlowKey1, _GlowKey2, _GlowKey3, _GlowKey4, _GlowKey5, _GlowKey6, _GlowKey7;
         float _Opacity, _FlipX, _Brightness, _EdgeFade;
-        float _Glow, _GlowArea, _GlowKeyCount, _GlowTol, _GlowColorMode, _GlowStrength, _GlowBase, _AL, _ALBand, _ALMode, _ALSpeed, _ALMusic, _ALFake, _InkOff, _Order;
+        float _Glow, _GlowArea, _GlowKeyCount, _GlowTol, _GlowColorMode, _GlowStrength, _GlowBase, _AL, _ALBand, _ALMode, _ALSpeed, _ALMusic, _ALGain, _ALChrono, _ALFake, _InkOff, _Order;
 
         // AudioLink: a global 128x64 texture the world sets (point sampled)
         sampler2D _AudioTexture;
@@ -196,12 +198,14 @@ Shader "InkLink/Tattoo Layer"
             float Hash(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
 
             // band level 0..1, `delay` 0..1 = how far back in the history (about 0.7 s)
+            float Gain() { return _ALGain < 0.01 ? 1 : _ALGain; }   // 0 = saved before Sensitivity existed
+
             float Band(float band, float delay)
             {
                 if (ALAvailable())
                 {
                     float x = min(delay * 60, 126);
-                    return lerp(ALData(float2(x, band)).r, ALData(float2(x + 1, band)).r, frac(x));
+                    return min(lerp(ALData(float2(x, band)).r, ALData(float2(x + 1, band)).r, frac(x)) * Gain(), 1.5);
                 }
                 if (Fake()) return exp(-6 * frac(Clock() * 2 * FakeTempo() - delay * 0.7 - band * 0.25));
                 return 0;
@@ -210,7 +214,7 @@ Shader "InkLink/Tattoo Layer"
             // smoothed loudness of a band 0..1 (for the VU meter)
             float Smooth(float band)
             {
-                if (ALAvailable()) return saturate(ALData(float2(4, 28 + band)).r);
+                if (ALAvailable()) return saturate(ALData(float2(4, 28 + band)).r * Gain());
                 if (Fake()) return 0.55 + 0.4 * sin(Clock() * 1.7 + band) * sin(Clock() * 0.6);
                 return 0;
             }
@@ -234,14 +238,32 @@ Shader "InkLink/Tattoo Layer"
             }
 
             // glow level at this spot for the chosen motion (before Strength / Glow when quiet)
+            // AudioLink chronotensity: a clock that runs at the speed of the music (smooth variants 1, 3, 5, 7)
+            bool UseChrono() { return _ALChrono > 0.5 && !NoMusic() && (ALAvailable() || Fake()); }
+            float ChronoClock(float band)
+            {
+                if (!ALAvailable())   // editor preview: speeds up on each fake kick, so you can see the idea
+                {
+                    float t = Clock();
+                    if (_ALChrono < 1.5) return t * 0.4 + 0.6 * (floor(t * 2) + 1 - exp(-6 * frac(t * 2)));
+                    if (_ALChrono < 2.5) return sin(t * 3.1416) * 0.6 + t * 0.1;
+                    float beat = floor(t * 2), fr = frac(t * 2);
+                    if (_ALChrono < 3.5) return beat * 0.4 + saturate(fr * 2.5 - 0.6) * 0.4;                       // stands on the kick, moves after
+                    return beat * 0.3 + (fr < 0.25 ? -0.4 * fr : -0.1 + (fr - 0.25) / 0.75 * 0.4);                  // a step back on the kick
+                }
+                float4 raw = ALData(float2(16 + (_ALChrono - 1) * 2 + 1, 28 + band));
+                uint v = (uint)raw.r + (uint)raw.g * 1024u + (uint)raw.b * 1048576u + (uint)raw.a * 1073741824u;
+                return (v % 20000000u) / 200000.0;   // loops every 100 "seconds"
+            }
+
             float Motion(float2 uv)
             {
                 float sp = _ALSpeed < 0.01 ? 1 : _ALSpeed;                        // 0 = projects from before the Speed setting
-                float m = _ALMode, b = _ALBand, T = Clock() * sp;
+                float m = _ALMode, b = _ALBand, T = (UseChrono() ? ChronoClock(b) : Clock()) * sp;
                 if (m < 0.5) return Band(b, 0);                                   // Pulse (ignoring music: its own beat at Speed)
                 if (m < 4.5)                                                       // Waves
                 {
-                    if (sp >= 1 && !NoMusic()) return Band(b, MotionT(uv) / sp);   // the music's own history runs through the tattoo
+                    if (sp >= 1 && !NoMusic() && !UseChrono()) return Band(b, MotionT(uv) / sp);   // the music's own history runs through the tattoo
                     // slower than the music (or ignoring it): a glowing band drifts through the tattoo at Speed
                     float pos = frac(T * 0.5);
                     float d = abs(MotionT(uv) - pos); d = min(d, 1 - d);
