@@ -38,8 +38,8 @@ Shader "InkLink/Tattoo Layer"
             float4 _Tint, _SkinColor;
             float _Opacity, _FlipX, _Brightness, _EdgeFade;
 
-            struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; float2 body : TEXCOORD1; float4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float2 body : TEXCOORD1; float3 skin : TEXCOORD2; UNITY_VERTEX_OUTPUT_STEREO };
+            struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; float2 body : TEXCOORD1; float2 turn : TEXCOORD2; float4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float2 body : TEXCOORD1; float3 skin : TEXCOORD2; float2 turn : TEXCOORD3; UNITY_VERTEX_OUTPUT_STEREO };
 
             v2f vert(appdata v)
             {
@@ -50,22 +50,39 @@ Shader "InkLink/Tattoo Layer"
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.uv = v.uv;
                 o.body = v.body;
+                o.turn = v.turn;
                 o.skin = v.color.rgb;   // skin colour under this vertex (any material: body, face...)
                 return o;
             }
 
+            float4 SampleInk(float2 uv, float2 dx, float2 dy)
+            {
+                if (_FlipX > 0.5) { uv.x = 1 - uv.x; dx.x = -dx.x; dy.x = -dy.x; }
+                if (any(uv < 0) || any(uv > 1)) return 0;
+                float4 ink = tex2Dgrad(_Decal, uv, dx, dy) * _Tint;
+                ink.rgb *= _Brightness;
+                float a = ink.a * _Opacity;
+                if (_EdgeFade > 0.001) a *= smoothstep(0, _EdgeFade, uv.x) * smoothstep(0, _EdgeFade, 1 - uv.x);
+                return float4(ink.rgb * a, a);   // premultiplied
+            }
+
             fixed4 frag(v2f i) : SV_Target
             {
-                float2 uv = i.uv;
-                if (_FlipX > 0.5) uv.x = 1 - uv.x;
-                float inside = all(uv >= 0) && all(uv <= 1) ? 1 : 0;
-                float4 ink = tex2D(_Decal, saturate(uv)) * _Tint;
-                ink.rgb *= _Brightness;
-                float a = ink.a * _Opacity * inside;
-                if (_EdgeFade > 0.001) a *= smoothstep(0, _EdgeFade, uv.x) * smoothstep(0, _EdgeFade, 1 - uv.x);
+                float2 dx = ddx(i.uv), dy = ddy(i.uv);
+                // a tattoo wider than the limb keeps wrapping round and overlaps itself (like a long sticker on a bottle)
+                bool wraps = any(abs(i.turn) > 1e-5);
+                float4 acc = 0;
+                [unroll] for (int k = -2; k <= 2; k++)
+                {
+                    if (k != 0 && !wraps) continue;
+                    float4 c = SampleInk(i.uv + k * i.turn, dx, dy);
+                    acc = c + acc * (1 - c.a);
+                }
+                float a = acc.a;
+                float3 ink = a > 1e-4 ? acc.rgb / a : 0;
                 // ink replaces the skin colour: multiply the lit skin by ink / skin, so colours come out like painted skin
                 float3 skin = max(i.skin, 0.04);
-                float3 f = lerp(1.0, ink.rgb / skin, a);
+                float3 f = lerp(1.0, ink / skin, a);
                 return fixed4(saturate(f * 0.5), 1);
             }
             ENDCG

@@ -500,6 +500,7 @@ namespace InkLink
             float push = 0.0002f / Mathf.Max(scale, 1e-6f);
 
             var verts = new List<Vector3>(); var norms = new List<Vector3>(); var uv0 = new List<Vector2>(); var uv1 = new List<Vector2>();
+            var uv2 = new List<Vector2>();   // one turn around the limb in image UVs (wrap): the shader draws extra turns overlapping
             var weights = new List<BoneWeight>(); var srcIndex = new List<int>(); var subs = new List<int[]>();
             foreach (var l in layers)
             {
@@ -524,7 +525,15 @@ namespace InkLink
                     }
                     float minX = Mathf.Min(ua.x, Mathf.Min(ub.x, uc.x)), maxX = Mathf.Max(ua.x, Mathf.Max(ub.x, uc.x));
                     float minY = Mathf.Min(ua.y, Mathf.Min(ub.y, uc.y)), maxY = Mathf.Max(ua.y, Mathf.Max(ub.y, uc.y));
-                    if (maxX < 0 || minX > 1 || maxY < 0 || minY > 1) continue;      // nowhere near the image
+                    Vector2 turn = _wrapShift != null ? _wrapShift[a] : Vector2.zero;
+                    bool hit = false;
+                    for (int k = -2; k <= 2 && !hit; k++)
+                    {
+                        if (k != 0 && turn == Vector2.zero) continue;
+                        Vector2 o = turn * k;
+                        hit = !(maxX + o.x < 0 || minX + o.x > 1 || maxY + o.y < 0 || minY + o.y > 1);
+                    }
+                    if (!hit) continue;                                                // nowhere near the image
                     if (!seam && (maxX - minX > 0.5f || maxY - minY > 0.5f)) continue;   // degenerate
                     var tuv = new[] { ua, ub, uc }; int corner = 0;
                     foreach (int vi in new[] { a, b, c })
@@ -535,6 +544,7 @@ namespace InkLink
                             var n0 = mn != null && mn.Length > vi ? mn[vi] : Vector3.zero;
                             tris.Add(verts.Count);
                             verts.Add(mv[vi] + n0 * push); norms.Add(n0); uv0.Add(tuv[corner++]); uv1.Add(muv[vi]);
+                            uv2.Add(_wrapShift != null ? _wrapShift[vi] : Vector2.zero);
                             weights.Add(bw.Length > vi ? bw[vi] : default); srcIndex.Add(vi);
                             continue;
                         }
@@ -544,6 +554,7 @@ namespace InkLink
                             var n = mn != null && mn.Length > vi ? mn[vi] : Vector3.zero;
                             verts.Add(mv[vi] + n * push); norms.Add(n);
                             uv0.Add(duv[vi]); uv1.Add(muv[vi]);
+                            uv2.Add(_wrapShift != null ? _wrapShift[vi] : Vector2.zero);
                             weights.Add(bw.Length > vi ? bw[vi] : default);
                             srcIndex.Add(vi);
                         }
@@ -556,7 +567,7 @@ namespace InkLink
             if (subs.Count == 0) return null;
 
             var m = new Mesh { name = "InkLink tattoo layer", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-            m.SetVertices(verts); m.SetNormals(norms); m.SetUVs(0, uv0); m.SetUVs(1, uv1);
+            m.SetVertices(verts); m.SetNormals(norms); m.SetUVs(0, uv0); m.SetUVs(1, uv1); m.SetUVs(2, uv2);
             m.SetColors(SkinColors(srcIndex));   // skin colour under each vertex (keeps ink colours true on every material)
             m.boneWeights = weights.ToArray();
             m.bindposes = src.bindposes;
