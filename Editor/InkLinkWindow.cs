@@ -13,6 +13,8 @@ namespace InkLink
         [SerializeField] InkLinkProject project;
         [SerializeField] bool livePreview = true;
         [SerializeField] int selectedLayer;
+        bool bodyOnly;
+        readonly System.Collections.Generic.List<Renderer> hidden = new System.Collections.Generic.List<Renderer>();
         Vector2 scroll;
 
         InkLinkBaker baker;
@@ -36,6 +38,7 @@ namespace InkLink
         {
             SceneView.duringSceneGui -= OnSceneGUI;
             Undo.undoRedoPerformed -= MarkDirty;
+            SetBodyOnly(false);
             ClearPreview();
             DisposeBaker();
         }
@@ -57,6 +60,18 @@ namespace InkLink
             return named ? named : all.OrderByDescending(r => r.sharedMesh ? r.sharedMesh.vertexCount : 0).FirstOrDefault();
         }
 
+        /// <summary>Temporarily hides all other renderers of the avatar (forceRenderingOff is not saved with the scene).</summary>
+        void SetBodyOnly(bool on)
+        {
+            foreach (var r in hidden) if (r) r.forceRenderingOff = false;
+            hidden.Clear();
+            bodyOnly = on && avatar && body;
+            if (!bodyOnly) { SceneView.RepaintAll(); return; }
+            foreach (var r in avatar.GetComponentsInChildren<Renderer>(false))
+                if (r != body && !r.forceRenderingOff) { r.forceRenderingOff = true; hidden.Add(r); }
+            SceneView.RepaintAll();
+        }
+
         void DisposeBaker() { baker?.Dispose(); baker = null; }
 
         // ---------------------------------------------------------------- GUI
@@ -68,7 +83,7 @@ namespace InkLink
 
             EditorGUI.BeginChangeCheck();
             avatar = (Animator)EditorGUILayout.ObjectField(new GUIContent("Avatar", "The avatar root (needs a Humanoid rig)."), avatar, typeof(Animator), true);
-            if (EditorGUI.EndChangeCheck()) { ClearPreview(); DisposeBaker(); body = avatar ? GuessBody(avatar) : null; project = null; }
+            if (EditorGUI.EndChangeCheck()) { SetBodyOnly(false); ClearPreview(); DisposeBaker(); body = avatar ? GuessBody(avatar) : null; project = null; }
 
             if (!avatar) { EditorGUILayout.HelpBox("Drag your avatar here (or select it in the scene and reopen the window).", MessageType.Info); EditorGUILayout.EndScrollView(); return; }
             if (!avatar.isHuman) { EditorGUILayout.HelpBox("This avatar's rig is not Humanoid. Set Rig > Animation Type to Humanoid on the model.", MessageType.Error); EditorGUILayout.EndScrollView(); return; }
@@ -116,6 +131,12 @@ namespace InkLink
             EditorGUI.BeginChangeCheck();
             livePreview = EditorGUILayout.ToggleLeft(new GUIContent("Live preview on the avatar", "Shows the tattoos on the avatar without changing any files."), livePreview);
             if (EditorGUI.EndChangeCheck()) { if (livePreview) dirty = true; else ClearPreview(); }
+
+            EditorGUI.BeginChangeCheck();
+            bool b = EditorGUILayout.ToggleLeft(new GUIContent("Hide clothes while editing",
+                "Hides everything except the body mesh in the Scene view, so you can see tattoos under clothes. " +
+                "Only affects the editor view - nothing is saved, clothes come back when you untick this or close the window."), bodyOnly);
+            if (EditorGUI.EndChangeCheck()) SetBodyOnly(b);
 
             if (sharedUv > 0.05f)
                 EditorGUILayout.HelpBox($"About {sharedUv:P0} of this body part's texture is shared with the other side (mirrored UVs). " +
