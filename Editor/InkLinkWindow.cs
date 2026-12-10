@@ -299,7 +299,7 @@ namespace InkLink
                 Prop(el, "widthCm", "Width (cm)");
                 Prop(el, "heightCm", "Height (cm, 0 = auto)");
                 Prop(el, "rotation", "Rotation (°)");
-                Prop(el, "mirror"); Prop(el, "opacity"); Prop(el, "tint");
+                Prop(el, "mirror"); Prop(el, "opacity"); Prop(el, "brightness", "Brightness"); Prop(el, "tint");
                 Prop(el, "limitToBodyPart", "Only this body part");
                 using (new EditorGUI.DisabledScope(!el.FindPropertyRelative("limitToBodyPart").boolValue))
                     Prop(el, "spread", "Spread to nearby parts");
@@ -418,6 +418,7 @@ namespace InkLink
             l.FindPropertyRelative("rotation").floatValue = d.rotation;
             l.FindPropertyRelative("mirror").boolValue = d.mirror;
             l.FindPropertyRelative("opacity").floatValue = d.opacity;
+            l.FindPropertyRelative("brightness").floatValue = d.brightness;
             l.FindPropertyRelative("tint").colorValue = d.tint;
             l.FindPropertyRelative("limitToBodyPart").boolValue = d.limitToBodyPart;
             l.FindPropertyRelative("spread").intValue = d.spread;
