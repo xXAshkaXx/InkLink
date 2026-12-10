@@ -59,39 +59,61 @@ Shader "Hidden/InkLink/Bake"
 
     float WrapAngle(float a) { return a - 6.2831853 * floor((a + 3.1415927) / 6.2831853); }
 
+    // decal-space point (meters) -> premultiplied colour; uv gradients passed in so sampling stays sharp and mip-correct
+    float4 SampleDecal(float2 p, float2 gx, float2 gy)
+    {
+        float s = sin(_Rot), c = cos(_Rot);
+        float2x2 R = float2x2(c, s, -s, c);
+        float2 uv = mul(R, p) / _Size + 0.5;
+        float2 dx = mul(R, gx) / _Size, dy = mul(R, gy) / _Size;
+        if (_FlipX > 0.5) { uv.x = 1 - uv.x; dx.x = -dx.x; dy.x = -dy.x; }
+        if (any(uv < 0) || any(uv > 1)) return 0;
+        float4 col = tex2Dgrad(_Decal, uv, dx, dy) * _Tint;
+        col.a *= _Opacity;
+        return float4(col.rgb * col.a, col.a);
+    }
+
     float4 fragInk(v2f i) : SV_Target
     {
-        if (_UseMask > 0.5 && i.mask < 0.5) return 0;
         float3 q = i.wpos - _Origin;
         float along = dot(q, _Axis);
         float3 r = q - along * _Axis;
         float radial = length(r);
-        if (radial > _MaxRadius) return 0;
+        float y = along - _Center;
 
-        float2 p;
-        p.y = along - _Center;
         if (_Mode < 0.5)
         {
-            // arc length on the real surface: a thick calf or thigh gets as many centimeters as it really has.
+            // arc length on the real surface: a thick calf or thigh gets as many centimeters as it really has
             // (blended with the average radius so bumps like the knee cap don't wobble the image)
-            float theta = atan2(dot(r, _Side), dot(r, _Fwd));
-            p.x = -WrapAngle(theta - _Angle) * lerp(_Radius, radial, 0.8);
+            float rr = lerp(_Radius, radial, 0.8);
+            float theta = WrapAngle(atan2(dot(r, _Side), dot(r, _Fwd)) - _Angle);
+            float x = -theta * rr;
+            float circ = 6.2831853 * rr;
+            // screen-space gradients without the jump where the angle wraps around
+            float2 gx = float2(ddx(x), ddx(y)), gy = float2(ddy(x), ddy(y));
+            if (abs(gx.x) > circ * 0.25) gx.x -= sign(gx.x) * circ;
+            if (abs(gy.x) > circ * 0.25) gy.x -= sign(gy.x) * circ;
+            if ((_UseMask > 0.5 && i.mask < 0.5) || radial > _MaxRadius) return 0;
+            // a tattoo wider than the limb keeps wrapping and overlaps itself, like a long sticker round a bottle:
+            // each extra turn is drawn on top of the previous one
+            float4 acc = 0;
+            [unroll] for (int k = -2; k <= 2; k++)
+            {
+                float4 c = SampleDecal(float2(x + k * circ, y), gx, gy);
+                acc = c + acc * (1 - c.a);
+            }
+            return acc;
         }
         else
         {
             float3 d = cos(_Angle) * _Fwd + sin(_Angle) * _Side;
             float3 t = -sin(_Angle) * _Fwd + cos(_Angle) * _Side;
+            float x = -dot(r, t);
+            float2 gx = float2(ddx(x), ddx(y)), gy = float2(ddy(x), ddy(y));
+            if ((_UseMask > 0.5 && i.mask < 0.5) || radial > _MaxRadius) return 0;
             if (dot(r, d) <= 0 || dot(normalize(i.wnrm), d) < 0.15) return 0;
-            p.x = -dot(r, t);
+            return SampleDecal(float2(x, y), gx, gy);
         }
-        float s = sin(_Rot), c = cos(_Rot);
-        p = float2(c * p.x + s * p.y, -s * p.x + c * p.y);
-        float2 uv = p / _Size + 0.5;
-        if (_FlipX > 0.5) uv.x = 1 - uv.x;
-        if (any(uv < 0) || any(uv > 1)) return 0;
-        float4 col = tex2D(_Decal, uv) * _Tint;
-        col.a *= _Opacity;
-        return float4(col.rgb * col.a, col.a);   // premultiplied
     }
 
     float4 fragCov(v2f i) : SV_Target { return 1; }
