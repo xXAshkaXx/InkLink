@@ -19,24 +19,58 @@ namespace InkLink
     {
         // ---------------------------------------------------------------- styles
         [Serializable]
-        struct Style { public string name, prompt, extraNegative; }
+        // prompt: {0} = what it shows, {1} = colours (defColours unless the user chose their own). blackOnly styles have no colour choice.
+        struct Style { public string name, prompt, extraNegative, defColours; public bool blackOnly; }
 
         static readonly Style[] Styles =
         {
-            new Style { name = "Traditional (old school)", prompt = "american traditional tattoo flash of {0}, bold black outlines, limited palette of red yellow green and black, solid color fills" },
-            new Style { name = "Neo-traditional", prompt = "neo-traditional tattoo design of {0}, bold outlines, ornate details, rich saturated colors, decorative" },
-            new Style { name = "Blackwork", prompt = "blackwork tattoo design of {0}, solid black ink, high contrast, bold shapes", extraNegative = "color, colorful" },
-            new Style { name = "Fine line", prompt = "fine line tattoo design of {0}, delicate thin black lines, minimalist, elegant", extraNegative = "color, thick lines, shading" },
-            new Style { name = "Japanese (irezumi)", prompt = "japanese irezumi tattoo design of {0}, bold outlines, waves and wind bars, traditional japanese colors" },
-            new Style { name = "Tribal", prompt = "tribal tattoo design of {0}, flowing black tribal shapes, sharp points, symmetrical", extraNegative = "color" },
-            new Style { name = "Graffiti / comic", prompt = "graffiti comic style tattoo design of {0}, thick black outlines, vibrant neon colors, paint splatter, spray paint drips" },
-            new Style { name = "Watercolor", prompt = "watercolor tattoo design of {0}, soft color splashes and drips, thin black linework" },
-            new Style { name = "Biomechanical", prompt = "biomechanical tattoo design of {0}, mechanical parts, pistons and cables, grey shading, 3d effect" },
-            new Style { name = "Dotwork / geometric", prompt = "dotwork geometric tattoo design of {0}, stippling, sacred geometry, black ink", extraNegative = "color" },
-            new Style { name = "Cyberpunk / neon", prompt = "cyberpunk tattoo design of {0}, glowing neon green and magenta lines, circuit patterns, futuristic" },
-            new Style { name = "Lettering", prompt = "tattoo lettering of the words \"{0}\", ornate script calligraphy, black ink", extraNegative = "picture, illustration" },
+            new Style { name = "Traditional (old school)", prompt = "american traditional tattoo flash of {0}, bold black outlines, limited palette of {1}, solid color fills", defColours = "red yellow green and black" },
+            new Style { name = "Neo-traditional", prompt = "neo-traditional tattoo design of {0}, bold outlines, ornate details, rich saturated {1}, decorative", defColours = "colors" },
+            new Style { name = "Blackwork", prompt = "blackwork tattoo design of {0}, solid black ink, high contrast, bold shapes", extraNegative = "color, colorful", blackOnly = true },
+            new Style { name = "Fine line", prompt = "fine line tattoo design of {0}, delicate thin black lines, minimalist, elegant", extraNegative = "color, thick lines, shading", blackOnly = true },
+            new Style { name = "Japanese (irezumi)", prompt = "japanese irezumi tattoo design of {0}, bold outlines, waves and wind bars, {1}", defColours = "traditional japanese colors" },
+            new Style { name = "Tribal", prompt = "tribal tattoo design of {0}, flowing black tribal shapes, sharp points, symmetrical", extraNegative = "color", blackOnly = true },
+            new Style { name = "Graffiti / comic", prompt = "graffiti comic style tattoo design of {0}, thick black outlines, vibrant {1}, paint splatter, spray paint drips", defColours = "neon colors" },
+            new Style { name = "Watercolor", prompt = "watercolor tattoo design of {0}, soft {1} splashes and drips, thin black linework", defColours = "color" },
+            new Style { name = "Biomechanical", prompt = "biomechanical tattoo design of {0}, mechanical parts, pistons and cables, {1} shading, 3d effect", defColours = "grey" },
+            new Style { name = "Dotwork / geometric", prompt = "dotwork geometric tattoo design of {0}, stippling, sacred geometry, black ink", extraNegative = "color", blackOnly = true },
+            new Style { name = "Cyberpunk / neon", prompt = "cyberpunk tattoo design of {0}, glowing {1} neon lines, circuit patterns, futuristic", defColours = "neon green and magenta" },
+            new Style { name = "Lettering", prompt = "tattoo lettering of the words \"{0}\", ornate script calligraphy, black ink", extraNegative = "picture, illustration", blackOnly = true },
             new Style { name = "Custom (prompt as written)", prompt = "{0}" },
         };
+
+        // Stable Diffusion understands colour words, not RGB: the picked colours are turned into the nearest names
+        static readonly (string name, Color c)[] ColourNames =
+        {
+            ("red", new Color(0.86f, 0.08f, 0.08f)), ("crimson", new Color(0.6f, 0.02f, 0.1f)), ("orange", new Color(1f, 0.5f, 0.05f)),
+            ("gold", new Color(0.85f, 0.65f, 0.13f)), ("yellow", new Color(1f, 0.92f, 0.1f)), ("lime green", new Color(0.6f, 1f, 0.1f)),
+            ("green", new Color(0.1f, 0.75f, 0.2f)), ("neon green", new Color(0.22f, 1f, 0.35f)), ("dark green", new Color(0.05f, 0.35f, 0.1f)),
+            ("teal", new Color(0f, 0.5f, 0.5f)), ("turquoise", new Color(0.25f, 0.88f, 0.82f)), ("cyan", new Color(0f, 0.9f, 1f)),
+            ("sky blue", new Color(0.5f, 0.78f, 0.98f)), ("blue", new Color(0.1f, 0.3f, 0.95f)), ("navy blue", new Color(0.05f, 0.08f, 0.4f)),
+            ("purple", new Color(0.5f, 0.15f, 0.7f)), ("violet", new Color(0.62f, 0.4f, 1f)), ("magenta", new Color(1f, 0f, 0.85f)),
+            ("hot pink", new Color(1f, 0.1f, 0.55f)), ("pastel pink", new Color(1f, 0.72f, 0.82f)), ("brown", new Color(0.45f, 0.27f, 0.12f)),
+            ("white", Color.white), ("grey", new Color(0.5f, 0.5f, 0.5f)), ("silver", new Color(0.78f, 0.8f, 0.84f)), ("black", Color.black),
+        };
+
+        static string ColourName(Color c)
+        {
+            string best = "black"; float bd = float.MaxValue;
+            Color.RGBToHSV(c, out float h, out float s, out float v);
+            foreach (var (name, nc) in ColourNames)
+            {
+                Color.RGBToHSV(nc, out float h2, out float s2, out float v2);
+                float dh = Mathf.Min(Mathf.Abs(h - h2), 1 - Mathf.Abs(h - h2)) * Mathf.Min(s, s2) * 2.5f;   // hue only matters for real colours
+                float d = dh * dh + (s - s2) * (s - s2) + (v - v2) * (v - v2) * 0.8f;
+                if (d < bd) { bd = d; best = name; }
+            }
+            return best;
+        }
+
+        static string JoinColours(IEnumerable<string> names)
+        {
+            var n = names.Distinct().ToList();
+            return n.Count <= 1 ? (n.Count == 1 ? n[0] : "") : string.Join(", ", n.Take(n.Count - 1)) + " and " + n[n.Count - 1];
+        }
 
         const string CommonSuffix = ", tattoo flash design, isolated on a plain white background, centered, clean edges, high detail";
         const string CommonNegative = "photo, photograph, skin, body, person, arm, leg, model, realistic, background scenery, frame, border, " +
@@ -58,6 +92,9 @@ namespace InkLink
         [SerializeField] bool removeBackground = true;
         [SerializeField] bool showAdvanced;
         [SerializeField] bool showHelp;
+        [SerializeField] bool chooseColours;
+        [SerializeField] int colourCount = 2;
+        [SerializeField] Color[] colours = { new Color(0f, 0.9f, 1f), new Color(1f, 0.5f, 0.05f), new Color(0.62f, 0.4f, 1f), new Color(1f, 0.92f, 0.1f), Color.white };
 
         string status = "";
         MessageType statusType = MessageType.None;
@@ -105,6 +142,7 @@ namespace InkLink
 
             EditorGUILayout.Space(6);
             style = EditorGUILayout.Popup("Style", style, Styles.Select(s => s.name).ToArray());
+            DrawColours();
             EditorGUILayout.LabelField(Styles[style].name == "Lettering" ? "Text" : "What should it show?");
             subject = EditorGUILayout.TextArea(subject, EditorStyles.textArea, GUILayout.MinHeight(42));
 
@@ -225,10 +263,49 @@ namespace InkLink
             });
         }
 
+        void DrawColours()
+        {
+            var st = Styles[style];
+            if (st.blackOnly)
+            {
+                EditorGUILayout.LabelField(" ", "Black ink only (colour it later with Tint in Tattoo Studio)", EditorStyles.miniLabel);
+                return;
+            }
+            if (colours == null || colours.Length < 5)
+                colours = new[] { new Color(0f, 0.9f, 1f), new Color(1f, 0.5f, 0.05f), new Color(0.62f, 0.4f, 1f), new Color(1f, 0.92f, 0.1f), Color.white };
+            chooseColours = EditorGUILayout.Toggle(new GUIContent("Choose colours", "Off = the style's usual colours" +
+                (string.IsNullOrEmpty(st.defColours) ? "" : $" ({st.defColours})") + ". On = your own colours."), chooseColours);
+            if (!chooseColours) return;
+            EditorGUI.indentLevel++;
+            colourCount = EditorGUILayout.IntSlider(new GUIContent("How many", "How many colours the design should use."), colourCount, 1, colours.Length);
+            for (int i = 0; i < colourCount; i++)
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    colours[i] = EditorGUILayout.ColorField(new GUIContent($"Colour {i + 1}"), colours[i], true, false, false);
+                    EditorGUILayout.LabelField(ColourName(colours[i]), EditorStyles.miniLabel, GUILayout.Width(80));
+                }
+            }
+            EditorGUILayout.LabelField(" ", "The AI knows colour names, so it gets the nearest one (shown on the right).", EditorStyles.wordWrappedMiniLabel);
+            EditorGUI.indentLevel--;
+        }
+
+        /// <summary>Colour words for the prompt: the user's colours or the style's usual ones.</summary>
+        string ColourPhrase(Style st)
+        {
+            if (!chooseColours || st.blackOnly) return st.defColours ?? "";
+            return JoinColours(colours.Take(colourCount).Select(ColourName));
+        }
+
         void Generate()
         {
             var st = Styles[style];
-            string prompt = string.Format(st.prompt, subject.Trim());
+            string prompt = string.Format(st.prompt, subject.Trim(), ColourPhrase(st));
+            if (chooseColours && !st.blackOnly)
+            {
+                string pal = JoinColours(colours.Take(colourCount).Select(ColourName));
+                prompt += $", (color palette of only {pal}:1.3)";
+            }
             if (st.prompt != "{0}") prompt += CommonSuffix;
             if (!string.IsNullOrEmpty(lora)) prompt += $" <lora:{lora}:{loraWeight.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}>";
             string neg = CommonNegative + (string.IsNullOrEmpty(st.extraNegative) ? "" : ", " + st.extraNegative) +
