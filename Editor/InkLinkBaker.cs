@@ -336,10 +336,12 @@ namespace InkLink
         }
 
         // ---------- baking ----------
-        static RenderTexture MakeRT(int w, int h, string name)
+        static RenderTexture MakeRT(int w, int h, string name, bool forDisplay = false)
         {
             var rt = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB)
-            { name = name, hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            { name = name, hideFlags = HideFlags.HideAndDontSave, filterMode = forDisplay ? FilterMode.Trilinear : FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            // the live preview is shown on curved skin seen at an angle: mipmaps + anisotropic filtering keep it sharp
+            if (forDisplay) { rt.useMipMap = true; rt.autoGenerateMips = true; rt.anisoLevel = 8; }
             rt.Create();
             return rt;
         }
@@ -351,7 +353,7 @@ namespace InkLink
             _cov = MakeRT(w, h, "InkLink Coverage");
             _ink = MakeRT(w, h, "InkLink Ink");
             _ink2 = MakeRT(w, h, "InkLink Ink Dilated");
-            Result = MakeRT(w, h, "InkLink Result");
+            Result = MakeRT(w, h, "InkLink Result", true);
             DrawUV(_cov, 1, Color.clear);
         }
 
@@ -370,10 +372,11 @@ namespace InkLink
         }
 
         /// <summary>Bakes all enabled layers over <paramref name="baseTex"/>. Result stays in <see cref="Result"/>.</summary>
-        public RenderTexture Bake(Texture baseTex, IList<InkLayer> layers)
+        public RenderTexture Bake(Texture baseTex, IList<InkLayer> layers, int size = 0)
         {
             // bake at the skin texture's size, but never tiny (solid-colour skins are often 4x4 or 32x32)
             int w = baseTex ? Mathf.Max(baseTex.width, 1024) : 2048, h = baseTex ? Mathf.Max(baseTex.height, 1024) : 2048;
+            if (size > 0) { float k = size / (float)Mathf.Max(w, h); w = Mathf.RoundToInt(w * k); h = Mathf.RoundToInt(h * k); }
             EnsureTargets(w, h);
 
             var prev = RenderTexture.active;

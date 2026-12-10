@@ -188,6 +188,19 @@ namespace InkLink
                                         "A tattoo there will show up on both sides. That's how the avatar was made - pick another spot or accept the mirror.", MessageType.Warning);
 
             EditorGUILayout.Space(6);
+            EditorGUI.BeginChangeCheck();
+            var sizes = new[] { 0, 2048, 4096 };
+            var sizeNames = new[] { "Same as skin", "2048", "4096 (sharpest)" };
+            int si = Mathf.Max(0, Array.IndexOf(sizes, project.outputSize));
+            si = EditorGUILayout.Popup(new GUIContent("Texture size", "Size of the saved skin texture. 4096 makes tattoos much sharper but uses 4x the memory of 2048."), si, sizeNames);
+            bool hq = EditorGUILayout.Toggle(new GUIContent("Sharp compression", "High quality compression (BC7 on PC): crisp lines instead of blocky/blurry ones. Twice the memory of normal compression."), project.highQuality);
+            if (EditorGUI.EndChangeCheck())
+            {
+                Undo.RecordObject(project, "InkLink quality");
+                project.outputSize = sizes[si]; project.highQuality = hq;
+                EditorUtility.SetDirty(project); so.Update();
+                ClearPreview(); dirty = true;
+            }
             using (new EditorGUILayout.HorizontalScope())
             {
                 using (new EditorGUI.DisabledScope(baker == null || project.layers.Count == 0))
@@ -453,7 +466,7 @@ namespace InkLink
             if (baker == null || !project) return;
             try
             {
-                var rt = baker.Bake(BaseTexture(), project.layers);
+                var rt = baker.Bake(BaseTexture(), project.layers, project.outputSize);
                 mpb ??= new MaterialPropertyBlock();
                 foreach (int s in baker.slots)
                 {

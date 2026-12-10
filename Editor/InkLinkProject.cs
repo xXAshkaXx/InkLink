@@ -92,5 +92,10 @@ namespace InkLink
         [Header("Output (filled in by Apply)")]
         public Texture2D outputTexture;
         public Material outputMaterial;
+
+        [Tooltip("Size of the saved skin texture. 0 = same as the original skin. 4096 makes tattoos much sharper (4x the memory).")]
+        public int outputSize = 0;
+        [Tooltip("High quality compression (BC7 on PC): crisp tattoo lines instead of blocky/blurry ones. Twice the memory of normal compression.")]
+        public bool highQuality = false;
     }
 }

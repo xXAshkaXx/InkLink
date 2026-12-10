@@ -27,7 +27,7 @@ namespace InkLink
             var baseTex = BaseTexture(project) as Texture2D;
             if (!baseTex) throw new System.InvalidOperationException("The skin texture slot of the original material is empty.");
 
-            baker.Bake(baseTex, project.layers);
+            baker.Bake(baseTex, project.layers, project.outputSize);
             var tex = baker.ReadResult();
             string dir = OutputFolder(avatar);
             string texPath = project.outputTexture ? AssetDatabase.GetAssetPath(project.outputTexture)
@@ -35,7 +35,7 @@ namespace InkLink
             File.WriteAllBytes(texPath, tex.EncodeToPNG());
             Object.DestroyImmediate(tex);
             AssetDatabase.ImportAsset(texPath, ImportAssetOptions.ForceUpdate);
-            CopyImportSettings(baseTex, texPath);
+            CopyImportSettings(baseTex, texPath, tex_w: project.outputSize, hq: project.highQuality);
             var outTex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
 
             var outMat = project.outputMaterial;
@@ -101,7 +101,7 @@ namespace InkLink
         }
 
         /// <summary>Same import settings as the original skin: sRGB, mipmaps, streaming mipmaps (VRChat), compression, size, Quest override.</summary>
-        static void CopyImportSettings(Texture2D baseTex, string texPath)
+        static void CopyImportSettings(Texture2D baseTex, string texPath, int tex_w = 0, bool hq = false)
         {
             var src = AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(baseTex)) as TextureImporter;
             var dst = AssetImporter.GetAtPath(texPath) as TextureImporter;
@@ -114,11 +114,21 @@ namespace InkLink
                 dst.textureCompression = src.textureCompression;
                 dst.crunchedCompression = src.crunchedCompression;
                 dst.compressionQuality = src.compressionQuality;
-                dst.maxTextureSize = Mathf.Max(src.maxTextureSize, Mathf.Min(8192, Mathf.NextPowerOfTwo(Mathf.Max(baseTex.width, baseTex.height))));
+                int need = Mathf.Min(8192, Mathf.NextPowerOfTwo(Mathf.Max(tex_w, Mathf.Max(baseTex.width, baseTex.height))));
+                dst.maxTextureSize = Mathf.Max(src.maxTextureSize, need);
+                // tattoos sit on curved skin seen at an angle: anisotropic filtering keeps them sharp (cheap)
+                dst.anisoLevel = Mathf.Max(src.anisoLevel, 8);
+                if (hq) { dst.textureCompression = TextureImporterCompression.CompressedHQ; dst.crunchedCompression = false; }
                 foreach (var platform in new[] { "Android", "Standalone" })
                 {
                     var ps = src.GetPlatformTextureSettings(platform);
-                    if (ps.overridden) dst.SetPlatformTextureSettings(ps);
+                    if (!ps.overridden) continue;
+                    if (platform == "Standalone")
+                    {
+                        ps.maxTextureSize = Mathf.Max(ps.maxTextureSize, need);
+                        if (hq) { ps.format = TextureImporterFormat.BC7; ps.crunchedCompression = false; }
+                    }
+                    dst.SetPlatformTextureSettings(ps);
                 }
             }
             else
