@@ -140,8 +140,8 @@ namespace InkLink
         public AudioBand audioBand = AudioBand.Bass;
         [Tooltip("How the music moves through the tattoo.")]
         public AudioMotion audioMotion = AudioMotion.Pulse;
-        [Tooltip("How fast the motion runs: below 1 = slower (e.g. a lazy wave), above 1 = faster. Pulse just follows the beat.")]
-        [Range(0.5f, 3f)] public float audioSpeed = 1f;
+        [Tooltip("How fast the motion runs: below 1 = slower, down to almost standing still (e.g. a lazy wave), above 1 = faster. Pulse and Waveform just follow the music.")]
+        [Range(0.02f, 3f)] public float audioSpeed = 1f;
 
         public float WidthMeters => widthCm / 100f * scale;
 

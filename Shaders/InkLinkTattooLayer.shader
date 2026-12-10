@@ -38,7 +38,7 @@ Shader "InkLink/Tattoo Layer"
         [Toggle] _AL ("AudioLink", Float) = 1
         [Enum(Bass,0,Low mid,1,High mid,2,Treble,3)] _ALBand ("Band", Float) = 0
         _ALMode ("Motion (0 Pulse, 1-4 Waves, 5 VU meter, 6 Sparkle, 7 Radar, 8 Strobe glitch, 9 Heartbeat, 10 Breathe, 11 4 bands, 12 Waveform, 13 Strobe)", Range(0,13)) = 0
-        _ALSpeed ("Motion speed", Range(0.5, 3)) = 1
+        _ALSpeed ("Motion speed", Range(0.02, 3)) = 1
         [HideInInspector] _ALFake ("Editor preview clock (0 = off)", Float) = 0
     }
     SubShader
@@ -207,7 +207,14 @@ Shader "InkLink/Tattoo Layer"
                 float sp = _ALSpeed < 0.01 ? 1 : _ALSpeed;                        // 0 = projects from before the Speed setting
                 float m = _ALMode, b = _ALBand, T = Clock() * sp;
                 if (m < 0.5) return Band(b, 0);                                   // Pulse
-                if (m < 4.5) return Band(b, MotionT(uv) / sp);                    // Waves: slower = the tattoo shows a longer piece of the music's history
+                if (m < 4.5)                                                       // Waves
+                {
+                    if (sp >= 1) return Band(b, MotionT(uv) / sp);                 // the music's own history runs through the tattoo
+                    // slower than the music: a glowing band drifts through the tattoo at Speed, lit by the beat
+                    float pos = frac(T * 0.5);
+                    float d = abs(MotionT(uv) - pos); d = min(d, 1 - d);
+                    return exp(-d * 9) * (0.25 + Band(b, 0));
+                }
                 if (m < 5.5)                                                       // VU meter: fills up with the loudness
                 {
                     float v = Smooth(b);
