@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -69,7 +70,7 @@ namespace InkLink
             bodyOnly = on && avatar && body;
             if (!bodyOnly) { SceneView.RepaintAll(); return; }
             foreach (var r in avatar.GetComponentsInChildren<Renderer>(false))
-                if (r != body && r.name != InkLinkApply.LayerObjectName && !r.forceRenderingOff) { r.forceRenderingOff = true; hidden.Add(r); }
+                if (r != body && r != previewSmr && r.name != InkLinkApply.LayerObjectName && !r.forceRenderingOff) { r.forceRenderingOff = true; hidden.Add(r); }
             SceneView.RepaintAll();
         }
 
@@ -495,7 +496,9 @@ namespace InkLink
             if (baker == null || !project) return;
             try
             {
-                var rt = baker.Bake(BaseTexture(), project.layers, project.outputSize);
+                // tattoo layer mode: the skin shows only the skin-layer changes, the ink is drawn by a preview overlay
+                var rt = baker.Bake(BaseTexture(), project.tattooLayer ? new List<InkLayer>() : project.layers, project.outputSize);
+                if (project.tattooLayer) UpdateLayerPreview(); else DestroyLayerPreview();
                 mpb ??= new MaterialPropertyBlock();
                 foreach (int s in baker.slots)
                 {
@@ -514,8 +517,52 @@ namespace InkLink
             catch (Exception e) { error = e.Message; }
         }
 
+        // ---- live preview of the tattoo layer (temporary, never saved) ----
+        GameObject previewGo; SkinnedMeshRenderer previewSmr; Mesh previewMesh;
+        readonly List<Material> previewMats = new List<Material>();
+        SkinnedMeshRenderer hiddenRealLayer;
+
+        void UpdateLayerPreview()
+        {
+            var mesh = baker.BuildOverlay(project.layers, out var used);
+            if (!mesh) { DestroyLayerPreview(); return; }
+            mesh.hideFlags = HideFlags.HideAndDontSave;
+            if (!previewGo)
+            {
+                previewGo = new GameObject("InkLink preview") { hideFlags = HideFlags.HideAndDontSave };
+                previewSmr = previewGo.AddComponent<SkinnedMeshRenderer>();
+            }
+            previewGo.transform.SetParent(body.transform.parent, false);
+            previewGo.transform.localPosition = body.transform.localPosition;
+            previewGo.transform.localRotation = body.transform.localRotation;
+            previewGo.transform.localScale = body.transform.localScale;
+            previewSmr.bones = body.bones; previewSmr.rootBone = body.rootBone; previewSmr.localBounds = body.localBounds;
+            if (previewMesh) DestroyImmediate(previewMesh);
+            previewMesh = mesh; previewSmr.sharedMesh = mesh;
+            for (int i = 0; i < mesh.blendShapeCount && i < body.sharedMesh.blendShapeCount; i++)
+                previewSmr.SetBlendShapeWeight(i, body.GetBlendShapeWeight(i));
+            var shader = Shader.Find("InkLink/Tattoo Layer");
+            while (previewMats.Count < used.Count) previewMats.Add(new Material(shader) { hideFlags = HideFlags.HideAndDontSave });
+            for (int i = 0; i < used.Count; i++) InkLinkApply.SetupLayerMaterial(previewMats[i], used[i]);
+            previewSmr.sharedMaterials = previewMats.Take(used.Count).ToArray();
+            // the applied layer would double up with the preview: hide it while previewing
+            var real = InkLinkApply.FindTattooLayer(body);
+            if (real && real != hiddenRealLayer && !real.forceRenderingOff) { real.forceRenderingOff = true; hiddenRealLayer = real; }
+        }
+
+        void DestroyLayerPreview()
+        {
+            if (previewGo) DestroyImmediate(previewGo);
+            if (previewMesh) DestroyImmediate(previewMesh);
+            foreach (var m in previewMats) if (m) DestroyImmediate(m);
+            previewMats.Clear(); previewGo = null; previewSmr = null; previewMesh = null;
+            if (hiddenRealLayer) hiddenRealLayer.forceRenderingOff = false;
+            hiddenRealLayer = null;
+        }
+
         void ClearPreview()
         {
+            DestroyLayerPreview();
             if (body && project)
                 foreach (int s in InkLinkBaker.SlotsSharing(body, project.materialSlot))
                     body.SetPropertyBlock(new MaterialPropertyBlock(), s);

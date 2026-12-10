@@ -109,6 +109,16 @@ namespace InkLink
             if (smr) Undo.DestroyObjectImmediate(smr.gameObject);
         }
 
+        /// <summary>Tattoo-layer material settings for one tattoo (shared by Apply and the live preview).</summary>
+        public static void SetupLayerMaterial(Material m, InkLayer l)
+        {
+            m.SetTexture("_Decal", l.image);
+            m.SetColor("_Tint", l.tint);
+            m.SetFloat("_Opacity", l.opacity);
+            m.SetFloat("_Brightness", l.brightness);
+            m.SetFloat("_FlipX", l.mirror ? 1 : 0);
+        }
+
         static void BuildTattooLayer(InkLinkProject project, Animator avatar, SkinnedMeshRenderer body, InkLinkBaker baker, string dir, Texture2D baseTex)
         {
             var mesh = baker.BuildOverlay(project.layers, out var used);
@@ -135,11 +145,7 @@ namespace InkLink
                 }
                 m.shader = shader;
                 var l = used[i];
-                m.SetTexture("_Decal", l.image);
-                m.SetColor("_Tint", l.tint);
-                m.SetFloat("_Opacity", l.opacity);
-                m.SetFloat("_Brightness", l.brightness);
-                m.SetFloat("_FlipX", l.mirror ? 1 : 0);
+                SetupLayerMaterial(m, l);
                 m.SetTexture("_SkinTex", baseTex);
                 m.SetColor("_SkinColor", skinCol);
                 EditorUtility.SetDirty(m);
