@@ -37,7 +37,7 @@ Shader "InkLink/Tattoo Layer"
         _GlowBase ("Glow when quiet", Range(0,2)) = 0.15
         [Toggle] _AL ("AudioLink", Float) = 1
         [Enum(Bass,0,Low mid,1,High mid,2,Treble,3)] _ALBand ("Band", Float) = 0
-        _ALMode ("Motion (0 Pulse, 1-4 Waves, 5 VU meter, 6 Sparkle, 7 Radar, 8 Strobe, 9 Heartbeat, 10 Breathe, 11 4 bands, 12 Waveform, 13 Strobe)", Range(0,13)) = 0
+        _ALMode ("Motion (0 Pulse, 1-4 Waves, 5 VU meter, 6 Sparkle, 7 Radar, 8 Strobe glitch, 9 Heartbeat, 10 Breathe, 11 4 bands, 12 Waveform, 13 Strobe)", Range(0,13)) = 0
         [HideInInspector] _ALFake ("Editor preview clock (0 = off)", Float) = 0
     }
     SubShader
