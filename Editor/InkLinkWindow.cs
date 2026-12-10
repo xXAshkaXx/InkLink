@@ -264,6 +264,22 @@ namespace InkLink
                     EditorGUI.indentLevel--;
                 }
             }
+            if (tl)
+            {
+                EditorGUI.indentLevel++;
+                bool mt = EditorGUILayout.Toggle(new GUIContent("In-game menu toggles", "Adds a toggle for every tattoo to your avatar's menu (VRCFury), named like the tattoo. Glowing tattoos also get a 'glow off' toggle."), project.menuToggles);
+                string mf = project.menuFolder;
+                using (new EditorGUI.DisabledScope(!mt)) mf = EditorGUILayout.TextField(new GUIContent("Menu folder", "Folder in the in-game menu for the tattoo toggles."), mf);
+                if (mt != project.menuToggles || mf != project.menuFolder)
+                {
+                    Undo.RecordObject(project, "InkLink menu toggles");
+                    project.menuToggles = mt; project.menuFolder = mf;
+                    EditorUtility.SetDirty(project); so.Update();
+                }
+                if (mt && !InkLinkApply.HasVRCFury)
+                    EditorGUILayout.HelpBox("Menu toggles need VRCFury (free, add it in VCC). Without it you can still switch the tattoo objects on/off yourself.", MessageType.Info);
+                EditorGUI.indentLevel--;
+            }
             bool hq = EditorGUILayout.Toggle(new GUIContent("Sharp compression", "High quality compression (BC7 on PC): crisp lines instead of blocky/blurry ones. Twice the memory of normal compression."), project.highQuality);
             if (EditorGUI.EndChangeCheck())
             {

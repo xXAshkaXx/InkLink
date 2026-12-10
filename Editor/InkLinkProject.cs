@@ -194,6 +194,10 @@ namespace InkLink
         [Tooltip("Tattoo layer: tattoos go on a thin overlay mesh that uses the tattoo image at full resolution (sharp even up close, " +
                  "and can be toggled in game). Off: tattoos are painted into the skin texture (works everywhere, incl. Quest).")]
         public bool tattooLayer = false;
+        [Tooltip("Tattoo layer only: adds a toggle for every tattoo to the avatar's in-game menu (needs VRCFury). Glowing tattoos also get a 'glow off' toggle.")]
+        public bool menuToggles = true;
+        [Tooltip("Name of the menu folder the tattoo toggles go into.")]
+        public string menuFolder = "Tattoos";
         [Tooltip("Tattoo layer only: other material slots of the body mesh the tattoo may continue onto (e.g. the face/head).")]
         public List<int> extraSlots = new List<int>();
         public Mesh overlayMesh;                       // (old single-mesh layer, cleaned up on Apply)

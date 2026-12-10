@@ -137,6 +137,46 @@ namespace InkLink
             m.SetFloat("_ALFake", 0);
         }
 
+        /// <summary>True when VRCFury is installed, so InkLink can add in-game menu toggles.</summary>
+        public static bool HasVRCFury
+        {
+            get
+            {
+#if INKLINK_VRCFURY
+                return true;
+#else
+                return false;
+#endif
+            }
+        }
+
+        /// <summary>
+        /// In-game menu (VRCFury): "Tattoos/&lt;name&gt;" shows/hides the tattoo (on by default, saved);
+        /// glowing tattoos also get "Tattoos/&lt;name&gt; glow off".
+        /// </summary>
+        static void AddMenuToggles(GameObject root, GameObject target, SkinnedMeshRenderer smr, Animator avatar, InkLayer l, string name, string menuFolder, string assetFolder)
+        {
+#if INKLINK_VRCFURY
+            string Path(string item) => string.IsNullOrWhiteSpace(menuFolder) ? item : menuFolder.Trim().TrimEnd('/') + "/" + item;
+            var show = com.vrcfury.api.FuryComponents.CreateToggle(root);
+            show.SetMenuPath(Path(name));
+            show.GetActions().AddTurnOn(target);
+            show.SetDefaultOn();
+            show.SetSaved();
+            if (l.glow)
+            {
+                var clip = new AnimationClip { name = name + " glow off" };
+                var path = AnimationUtility.CalculateTransformPath(smr.transform, avatar.transform);
+                clip.SetCurve(path, typeof(SkinnedMeshRenderer), "material._Glow", AnimationCurve.Constant(0, 0, 0));
+                AssetDatabase.CreateAsset(clip, AssetDatabase.GenerateUniqueAssetPath($"{assetFolder}/{SafeName(name)} glow off.anim"));
+                var glowOff = com.vrcfury.api.FuryComponents.CreateToggle(root);
+                glowOff.SetMenuPath(Path(name + " glow off"));
+                glowOff.GetActions().AddAnimationClip(clip);
+                glowOff.SetSaved();
+            }
+#endif
+        }
+
         /// <summary>How many picked glow colours the tattoo layer shader takes.</summary>
         public const int MaxGlowColours = 8;
 
@@ -161,6 +201,12 @@ namespace InkLink
 
             string folder = $"{dir}/Tattoo layer";
             if (!AssetDatabase.IsValidFolder(folder)) AssetDatabase.CreateFolder(dir, "Tattoo layer");
+            // InkLink's own "glow off" menu clips from the previous Apply
+            foreach (var guid in AssetDatabase.FindAssets("t:AnimationClip", new[] { folder }))
+            {
+                var p = AssetDatabase.GUIDToAssetPath(guid);
+                if (p.EndsWith(" glow off.anim")) AssetDatabase.DeleteAsset(p);
+            }
             var shader = Shader.Find("InkLink/Tattoo Layer");
 
             GameObject root = null;
@@ -205,6 +251,7 @@ namespace InkLink
                 smr.receiveShadows = false;
                 for (int i = 0; i < mesh.blendShapeCount && i < body.sharedMesh.blendShapeCount; i++)
                     smr.SetBlendShapeWeight(i, body.GetBlendShapeWeight(i));
+                if (project.menuToggles) AddMenuToggles(root, go, smr, avatar, l, name, project.menuFolder, folder);
             }
             EditorUtility.SetDirty(project);
             AssetDatabase.SaveAssets();
