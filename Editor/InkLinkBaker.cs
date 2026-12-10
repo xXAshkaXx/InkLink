@@ -68,11 +68,12 @@ namespace InkLink
 
             // map every skinning bone to the humanoid bone it hangs under (twist bones count as their parent limb)
             _humanSet = new HashSet<Transform>();
+            _humanName = new Dictionary<Transform, HumanBodyBones>();
             foreach (HumanBodyBones hb in Enum.GetValues(typeof(HumanBodyBones)))
             {
                 if (hb == HumanBodyBones.LastBone) continue;
                 var tr = avatar.GetBoneTransform(hb);
-                if (tr) _humanSet.Add(tr);
+                if (tr) { _humanSet.Add(tr); _humanName[tr] = hb; }
             }
             _boneOwner = renderer.bones.Select(b =>
             {
@@ -136,7 +137,7 @@ namespace InkLink
         public string Stats(HumanBodyBones b)
         {
             var f = GetFrame(b);
-            var mask = Mask(new InkLayer { bone = b, includeNeighbours = false });
+            var mask = Mask(new InkLayer { bone = b, spread = 0 });
             var used = new HashSet<int>(_tris);
             var rad = new List<float>(); int n = 0, inRange = 0;
             foreach (int i in used)
@@ -152,6 +153,7 @@ namespace InkLink
         }
         public RenderTexture DebugCoverage => _cov;
         HashSet<Transform> _humanSet;
+        Dictionary<Transform, HumanBodyBones> _humanName;
 
         public int VertexCount => _verts.Length;
         public int TriangleCount => _tris.Length / 3;
@@ -228,23 +230,50 @@ namespace InkLink
             return f;
         }
 
+        /// <summary>
+        /// Body parts the tattoo may paint on: the chosen one plus everything up to <see cref="InkLayer.spread"/> steps away
+        /// in the skeleton (parent/children), but never the opposite arm or leg.
+        /// </summary>
         HashSet<Transform> MaskBones(InkLayer l)
         {
             var set = new HashSet<Transform>();
-            var bt = avatar.GetBoneTransform(l.bone);
-            if (bt) set.Add(bt);
-            if (l.includeNeighbours)
+            var start = avatar.GetBoneTransform(l.bone);
+            if (!start) return set;
+            string side = l.bone.ToString().StartsWith("Left") ? "Left" : l.bone.ToString().StartsWith("Right") ? "Right" : null;
+            string other = side == "Left" ? "Right" : side == "Right" ? "Left" : null;
+            var frontier = new List<Transform> { start };
+            set.Add(start);
+            for (int depth = 0; depth < l.spread; depth++)
             {
-                var c = ChildOf(l.bone); if (c) set.Add(c);
-                // humanoid parent
-                for (var x = bt ? bt.parent : null; x; x = x.parent)
-                    if (_humanSet.Contains(x)) { set.Add(x); break; }
-                // the torso is one surface: spine bones see each other
-                if (IsTorso(l.bone))
-                    foreach (var h in new[] { HumanBodyBones.Hips, HumanBodyBones.Spine, HumanBodyBones.Chest, HumanBodyBones.UpperChest })
-                    { var t = avatar.GetBoneTransform(h); if (t) set.Add(t); }
+                var next = new List<Transform>();
+                foreach (var t in frontier)
+                    foreach (var n in HumanNeighbours(t))
+                    {
+                        if (set.Contains(n)) continue;
+                        if (other != null && _humanName.TryGetValue(n, out var hn) && hn.ToString().StartsWith(other)) continue;
+                        set.Add(n); next.Add(n);
+                    }
+                frontier = next;
             }
+            // the torso is one surface: spine bones always see each other
+            if (IsTorso(l.bone) && l.spread > 0)
+                foreach (var h in new[] { HumanBodyBones.Hips, HumanBodyBones.Spine, HumanBodyBones.Chest, HumanBodyBones.UpperChest })
+                { var t = avatar.GetBoneTransform(h); if (t) set.Add(t); }
             return set;
+        }
+
+        IEnumerable<Transform> HumanNeighbours(Transform t)
+        {
+            for (var x = t.parent; x; x = x.parent)
+                if (_humanSet.Contains(x)) { yield return x; break; }
+            foreach (var h in _humanSet)
+                if (h != t && HumanParent(h) == t) yield return h;
+        }
+
+        Transform HumanParent(Transform t)
+        {
+            for (var x = t.parent; x; x = x.parent) if (_humanSet.Contains(x)) return x;
+            return null;
         }
 
         static bool IsLimb(HumanBodyBones b)
@@ -258,7 +287,7 @@ namespace InkLink
 
         Color32[] Mask(InkLayer l)
         {
-            string key = $"{l.bone}|{l.includeNeighbours}";
+            string key = $"{l.bone}|{l.spread}";
             if (_maskCache.TryGetValue(key, out var c)) return c;
             var set = MaskBones(l);
             var own = _boneOwner.Select(o => o && set.Contains(o)).ToArray();
@@ -286,7 +315,7 @@ namespace InkLink
         {
             string key = $"{l.bone}";
             if (_radiusCache.TryGetValue(key, out var r)) return r;
-            var mask = Mask(new InkLayer { bone = l.bone, includeNeighbours = false });
+            var mask = Mask(new InkLayer { bone = l.bone, spread = 0 });
             var list = new List<float>();
             foreach (int i in _tris.Distinct())
             {

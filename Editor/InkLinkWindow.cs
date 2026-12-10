@@ -288,7 +288,8 @@ namespace InkLink
                 Prop(el, "rotation", "Rotation (°)");
                 Prop(el, "mirror"); Prop(el, "opacity"); Prop(el, "tint");
                 Prop(el, "limitToBodyPart", "Only this body part");
-                Prop(el, "includeNeighbours", "…and its neighbours");
+                using (new EditorGUI.DisabledScope(!el.FindPropertyRelative("limitToBodyPart").boolValue))
+                    Prop(el, "spread", "Spread to nearby parts");
             }
         }
 
@@ -361,7 +362,7 @@ namespace InkLink
             l.FindPropertyRelative("opacity").floatValue = d.opacity;
             l.FindPropertyRelative("tint").colorValue = d.tint;
             l.FindPropertyRelative("limitToBodyPart").boolValue = d.limitToBodyPart;
-            l.FindPropertyRelative("includeNeighbours").boolValue = d.includeNeighbours;
+            l.FindPropertyRelative("spread").intValue = d.spread;
         }
 
         // ---------------------------------------------------------------- logic

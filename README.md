@@ -44,10 +44,12 @@ InkLink works out where every pixel of the texture sits on the body in 3D, so:
 | **Shape** | **Wrap**: wraps around the limb (arms, legs, torso bands). **Flat**: a flat sticker from one direction (chest, back, belly). |
 | **Along** | Position along the body part. 0 = start (shoulder, hip, waist), 1 = end (elbow/wrist, knee/ankle). |
 | **Around** | 0° = front, 90° = avatar's right side, 180° = back, −90° = left side. |
+| **Left / right** | Slide the tattoo sideways on the skin, in cm. |
+| **Scale** | Makes the whole tattoo bigger/smaller (width and height together). |
 | **Width / Height** | Size on the body in cm. Height 0 = keep the image's proportions. |
 | **Rotation** | Rotate on the skin. |
 | **Only this body part** | Paint only skin that moves with this body part, so a thigh tattoo can't leak onto the other leg or a hand. |
-| **…and its neighbours** | Also allow the neighbouring part (knee area for a shin tattoo), so big pieces can cross joints. |
+| **Spread to nearby parts** | 0 = only this part, 1 = next part (knee/thigh for a shin tattoo), 2–3 = further (up to the hip). Lets big pieces cross joints. Never jumps to the other arm/leg. |
 
 7. Add as many tattoos as you like; they stack in list order.
 8. Click **Apply to avatar**. InkLink saves `… InkLink.png` + `… InkLink.mat` next to your project file and puts the new material on the body. Upload as usual.
@@ -71,7 +73,7 @@ To go back, click **Restore original**. To change something later, open the proj
 | "needs a humanoid avatar" | Select the avatar's model (FBX) → **Rig** tab → Animation Type **Humanoid** → Apply. |
 | Nothing shows in the preview | Check **Skin material** is the skin slot and **Skin texture** is its main texture (`_MainTex`). Make sure **Live preview** is ticked. |
 | Tattoo shows on both legs/arms | The avatar has mirrored UVs (see above). Move the tattoo to a spot that isn't shared, or accept the mirror. |
-| Tattoo is cut off at a joint | Tick **…and its neighbours**, or untick **Only this body part** (careful: then it can leak onto nearby parts). |
+| Tattoo is cut off at a joint | Raise **Spread to nearby parts**, or untick **Only this body part** (careful: then it can leak onto nearby parts). |
 | Edges look blurry | Use a bigger image, or check the skin texture's Max Size in its import settings. |
 
 ---

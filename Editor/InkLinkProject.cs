@@ -44,8 +44,9 @@ namespace InkLink
 
         [Tooltip("Only paint skin that moves with this body part (and its neighbours). Stops a leg tattoo leaking onto the other leg or the hands.")]
         public bool limitToBodyPart = true;
-        [Tooltip("Also allow the neighbouring body parts (e.g. knee area for a shin tattoo), so big tattoos can cross joints.")]
-        public bool includeNeighbours = true;
+        [Tooltip("How far a big tattoo may spread onto nearby body parts: 0 = only this part, 1 = the next part (e.g. knee/thigh for a shin), " +
+                 "2 = two parts away (up to the hip), 3 = three. Never crosses to the other arm/leg.")]
+        [Range(0, 3)] public int spread = 1;
 
         public float WidthMeters => widthCm / 100f * scale;
 
