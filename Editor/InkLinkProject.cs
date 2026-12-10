@@ -39,7 +39,7 @@ namespace InkLink
         [Tooltip("Height in centimeters. 0 = keep the image's aspect ratio.")]
         [Range(0f, 200f)] public float heightCm = 0f;
         [Tooltip("Makes the whole tattoo bigger or smaller (width and height together). 1 = 100 %.")]
-        [Range(0.1f, 15f)] public float scale = 1f;
+        [Range(0.1f, 25f)] public float scale = 1f;
         [Tooltip("Rotation on the skin, in degrees.")]
         [Range(-180f, 180f)] public float rotation = 0f;
         public bool mirror = false;
