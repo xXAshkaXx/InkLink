@@ -433,6 +433,7 @@ namespace InkLink
                 _mat.SetVector("_MidNormal", avatar.transform.right);
                 _mat.SetFloat("_MidSide", !l.stopAtCentre || l.mode == InkShape.Path ? 0f : bn.StartsWith("Left") ? -1f : bn.StartsWith("Right") ? 1f : 0f);
                 _mat.SetFloat("_FlipX", l.mirror ? 1 : 0);
+                _mat.SetFloat("_RepeatY", l.mode == InkShape.Path && l.pathRepeat ? 1 : 0);
                 _mat.SetFloat("_Opacity", l.opacity);
                 _mat.SetFloat("_Brightness", l.brightness);
                 _mat.SetFloat("_EdgeFade", l.edgeFade / 100f);
@@ -520,6 +521,7 @@ namespace InkLink
             {
                 if (l == null || !l.enabled || !l.image || !avatar.GetBoneTransform(l.bone)) continue;
                 var duv = DecalUVs(l, out bool[] valid);
+                bool repeatY = l.mode == InkShape.Path && l.pathRepeat;
                 var map = new Dictionary<int, int>(); var tris = new List<int>();
                 for (int t = 0; t < _graphTris.Length; t += 3)
                 {
@@ -545,7 +547,7 @@ namespace InkLink
                     {
                         if (k != 0 && turn == Vector2.zero) continue;
                         Vector2 o = turn * k;
-                        hit = !(maxX + o.x < 0 || minX + o.x > 1 || maxY + o.y < 0 || minY + o.y > 1);
+                        hit = !(maxX + o.x < 0 || minX + o.x > 1 || maxY + o.y < 0 || (minY + o.y > 1 && !repeatY));
                     }
                     if (!hit) continue;                                                // nowhere near the image
                     if (!seam && (maxX - minX > 0.5f || maxY - minY > 0.5f)) continue;   // degenerate

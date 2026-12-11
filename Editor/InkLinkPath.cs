@@ -214,7 +214,9 @@ namespace InkLink
                 float s = c.arc[k] + Mathf.Clamp(Vector3.Dot(r, c.tan[k]), -0.004f, 0.004f);
                 float side = Vector3.Dot(r, c.side[k]);
                 float x = (side >= 0 ? 1 : -1) * Mathf.Max(dist[i], Mathf.Abs(side));
-                xy[i] = new Vector2(x, (s / L - 0.5f) * H);
+                // stretched: the whole image over the whole path; repeated: one image every H meters (the shader wraps it)
+                float v = l.pathRepeat ? s / H : s / L;
+                xy[i] = new Vector2(x, (v - 0.5f) * H);
                 ok[i] = true;
             }
             for (int i = 0; i < _verts.Length; i++)

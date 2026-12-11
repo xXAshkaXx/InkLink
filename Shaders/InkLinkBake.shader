@@ -41,6 +41,7 @@ Shader "Hidden/InkLink/Bake"
     float  _Opacity;
     float  _Brightness;
     float  _EdgeFade;
+    float  _RepeatY;     // 1 = the image repeats along its height (Path shape)
     float  _Fill;        // 1 = the image goes exactly once around at every height (no gap on thicker parts)
     float  _Turns;       // extra turns drawn on each side for wide wraps (0 = single turn)    // 0..0.4 of the width
     float4 _Tint;
@@ -81,6 +82,7 @@ Shader "Hidden/InkLink/Bake"
         float2 uv = mul(R, p) / _Size + 0.5;
         float2 dx = mul(R, gx) / _Size, dy = mul(R, gy) / _Size;
         if (_FlipX > 0.5) { uv.x = 1 - uv.x; dx.x = -dx.x; dy.x = -dy.x; }
+        if (_RepeatY > 0.5) { if (uv.y < -0.01) return 0; uv.y = frac(uv.y); }
         if (any(uv < 0) || any(uv > 1)) return 0;
         float4 col = tex2Dgrad(_Decal, uv, dx, dy) * _Tint;
         col.rgb *= _Brightness;

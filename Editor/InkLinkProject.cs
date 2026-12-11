@@ -167,6 +167,8 @@ namespace InkLink
         public bool fillAround = false;
         [Tooltip("Path shape: the points of the path on the body, in order (stored relative to the avatar).")]
         public List<Vector3> pathPoints = new List<Vector3>();
+        [Tooltip("Path shape: repeat the image along the path instead of stretching one image over it. Use a short, seamless piece (e.g. a few scales of a snake's body) - perfect for long snakes, chains and vines.")]
+        public bool pathRepeat = true;
 
         [Tooltip("Only paint skin that moves with this body part (and its neighbours). Stops a leg tattoo leaking onto the other leg or the hands.")]
         public bool limitToBodyPart = true;

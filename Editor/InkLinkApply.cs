@@ -131,6 +131,7 @@ namespace InkLink
             m.SetFloat("_Brightness", l.brightness);
             m.SetFloat("_EdgeFade", l.edgeFade / 100f);
             m.SetFloat("_FlipX", l.mirror ? 1 : 0);
+            m.SetFloat("_RepeatY", l.mode == InkShape.Path && l.pathRepeat ? 1 : 0);
             m.SetFloat("_InkOff", 0);
             SetGlow(m, GlowEffect.FromLayer(l));
         }

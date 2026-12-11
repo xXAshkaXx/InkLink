@@ -16,6 +16,7 @@ Shader "InkLink/Tattoo Layer"
         [NoScaleOffset] _SkinTex ("Skin texture (to keep ink colours true)", 2D) = "white" {}
         _SkinColor ("Skin colour multiplier", Color) = (1,1,1,1)
         [Toggle] _FlipX ("Mirror", Float) = 0
+        [Toggle] _RepeatY ("Repeat along the height (Path)", Float) = 0
 
         [HideInInspector] _Order ("Layer order (higher = on top, covers the ones below)", Range(0,255)) = 0
         [HideInInspector] _InkOff ("Glow only (extra glow effect)", Float) = 0
@@ -56,7 +57,7 @@ Shader "InkLink/Tattoo Layer"
         sampler2D _Decal, _SkinTex, _GlowMask;
         float4 _Tint, _SkinColor, _GlowColor;
         float4 _GlowKey0, _GlowKey1, _GlowKey2, _GlowKey3, _GlowKey4, _GlowKey5, _GlowKey6, _GlowKey7;
-        float _Opacity, _FlipX, _Brightness, _EdgeFade;
+        float _Opacity, _FlipX, _RepeatY, _Brightness, _EdgeFade;
         float _Glow, _GlowArea, _GlowKeyCount, _GlowTol, _GlowColorMode, _GlowStrength, _GlowBase, _AL, _ALBand, _ALMode, _ALSpeed, _ALMusic, _ALGain, _ALChrono, _ALFake, _InkOff, _Order;
 
         // AudioLink: a global 128x64 texture the world sets (point sampled)
@@ -84,6 +85,7 @@ Shader "InkLink/Tattoo Layer"
         bool InkUV(inout float2 uv, inout float2 dx, inout float2 dy)
         {
             if (_FlipX > 0.5) { uv.x = 1 - uv.x; dx.x = -dx.x; dy.x = -dy.x; }
+            if (_RepeatY > 0.5) { if (uv.y < -0.01) return false; uv.y = frac(uv.y); }
             return all(uv >= 0) && all(uv <= 1);
         }
 

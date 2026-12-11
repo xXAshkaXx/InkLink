@@ -401,7 +401,12 @@ namespace InkLink
                 }
                 Prop(el, "scale", "Scale (whole tattoo)");
                 Prop(el, "widthCm", isPath ? "Width (cm, how wide the strip is)" : "Width (cm)");
-                if (!isPath)
+                if (isPath)
+                {
+                    Prop(el, "pathRepeat", "Repeat the image along the path");
+                    if (el.FindPropertyRelative("pathRepeat").boolValue) Prop(el, "heightCm", "Piece length (cm, 0 = auto)");
+                }
+                else
                 {
                     Prop(el, "heightCm", "Height (cm, 0 = auto)");
                     Prop(el, "rotation", "Rotation (°)");
@@ -706,6 +711,7 @@ namespace InkLink
             l.FindPropertyRelative("keepWrapping").boolValue = d.keepWrapping;
             l.FindPropertyRelative("fillAround").boolValue = d.fillAround;
             l.FindPropertyRelative("pathPoints").arraySize = 0;
+            l.FindPropertyRelative("pathRepeat").boolValue = d.pathRepeat;
             l.FindPropertyRelative("tint").colorValue = d.tint;
             l.FindPropertyRelative("limitToBodyPart").boolValue = d.limitToBodyPart;
             l.FindPropertyRelative("spread").intValue = d.spread;
@@ -943,7 +949,7 @@ namespace InkLink
                 }
                 EditorGUILayout.LabelField(drawingPath
                     ? "Click on the body in the Scene view, from the START (tail / bottom of the image) to the END (head / top). Every 10-20 cm is enough; go round a leg with 3-4 points per turn. Drag a point to move it, Ctrl+click a point to delete it."
-                    : "The image runs along the path: its bottom at point 1, its top at the last point. Use a long, narrow image (AI Designer: Shape = Tall).",
+                    : "The image runs along the path: its bottom at point 1, its top at the last point. With Repeat, use a short seamless piece (e.g. snake scales) - put the head on as its own tattoo at the end.",
                     EditorStyles.wordWrappedMiniLabel);
                 if (n < 2) EditorGUILayout.HelpBox("Add at least 2 points.", MessageType.Info);
             }
