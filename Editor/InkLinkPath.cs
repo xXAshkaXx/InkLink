@@ -268,7 +268,10 @@ namespace InkLink
                 // across: straight distance from the curve, measured square to it (smooth, unlike hops along mesh edges)
                 var lat = r - c.tan[k] * Vector3.Dot(r, c.tan[k]);
                 float x = (Vector3.Dot(r, c.side[k]) >= 0 ? 1 : -1) * lat.magnitude;
-                if (Mathf.Abs(x) > l.WidthMeters * 0.5f + 0.05f) continue;   // far outside the strip (keeps it off nearby skin, e.g. the other leg)
+                if (Mathf.Abs(x) > l.WidthMeters * 0.5f + 0.05f) continue;
+                // skin on the far side of a limb/body (deep under the curve's surface), not next to it
+                var nrmK = Vector3.Cross(c.tan[k], c.side[k]).normalized;
+                if (Mathf.Abs(Vector3.Dot(r, nrmK)) > 0.6f * Mathf.Abs(Vector3.Dot(r, c.side[k])) + 0.02f) continue;   // far outside the strip (keeps it off nearby skin, e.g. the other leg)
                 float from = l.pathOwner != null ? l.pathFrom : 0f, to = l.pathOwner != null ? l.pathTo : L;
                 float v = l.pathRepeat ? (s - from) / H : (s - from) / Mathf.Max(to - from, 1e-4f);
                 xy[i] = new Vector2(x, (v - 0.5f) * H);

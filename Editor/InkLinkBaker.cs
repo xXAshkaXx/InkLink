@@ -560,6 +560,7 @@ namespace InkLink
                         Vector3 pa = _verts[a], pb = _verts[b], pc = _verts[c];
                         float edge = Mathf.Max((pa - pb).magnitude, Mathf.Max((pb - pc).magnitude, (pc - pa).magnitude));
                         if ((maxY - minY) * l.HeightMeters > edge * 1.5f + 0.01f) continue;   // corners far apart along the path, close on the skin
+                        if ((maxX - minX) * l.WidthMeters > edge * 1.5f + 0.01f) continue;    // ...or across it (e.g. both sides of a leg)
                     }
                     var tuv = new[] { ua, ub, uc }; int corner = 0;
                     foreach (int vi in new[] { a, b, c })
