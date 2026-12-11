@@ -966,7 +966,7 @@ namespace InkLink
                     }
                 }
                 EditorGUILayout.LabelField(drawingPath
-                    ? "Click on the body in the Scene view, from the START (tail / bottom of the image) to the END (head / top). Every 10-20 cm is enough; go round a leg with 3-4 points per turn. Drag a point to move it, Ctrl+click a point to delete it."
+                    ? "Click on the body in the Scene view, from the START (tail / bottom of the image) to the END (head / top). Every 10-20 cm is enough; go round a leg with 3-4 points per turn. Drag a point to move it, Ctrl+click deletes it, Backspace removes the last one, Esc / Enter = done, Ctrl+Z = undo."
                     : "The image runs along the path: its bottom at point 1, its top at the last point. With Repeat, use a short seamless piece (e.g. snake scales) - put the head on as its own tattoo at the end.",
                     EditorStyles.wordWrappedMiniLabel);
                 if (n < 2) EditorGUILayout.HelpBox("Add at least 2 points.", MessageType.Info);
@@ -1027,6 +1027,13 @@ namespace InkLink
             }
 
             if (!drawingPath) return;
+            // keyboard while drawing: Esc / Enter = done, Backspace = remove the last point
+            if (e.type == EventType.KeyDown)
+            {
+                if (e.keyCode == KeyCode.Escape || e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)
+                { drawingPath = false; Repaint(); SceneView.RepaintAll(); e.Use(); return; }
+                if (e.keyCode == KeyCode.Backspace && pts.Count > 0) { EditPath(p => p.RemoveAt(p.Count - 1)); e.Use(); return; }
+            }
             int id = GUIUtility.GetControlID(FocusType.Passive);
             if (e.type == EventType.Layout) HandleUtility.AddDefaultControl(id);
             if (e.type == EventType.MouseDown && e.button == 0 && !e.alt && !e.control && HandleUtility.nearestControl == id)

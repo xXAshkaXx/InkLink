@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 REPO = "xXAshkaXx/InkLink"
 LISTING_URL = "https://xxashkaxx.github.io/InkLink/index.json"
-SKIP_PREFIX = (".github/", "Tools~/", "build~/")
+SKIP_PREFIX = (".github/", "Tools~/", "build~/", "Docs~/")
 SKIP_FILES = {".gitignore"}
 
 pkg = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))

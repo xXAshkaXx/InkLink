@@ -24,6 +24,7 @@ InkLink knows where every bit of skin sits on the body in 3D, so:
 - [Install](#install)
 - [Your first tattoo](#your-first-tattoo)
 - [All settings](#all-settings)
+- [🐍 Path shape: snakes, vines and chains](#-path-shape-snakes-vines-and-chains-over-the-whole-body)
 - [Output: Tattoo layer vs. painted into the skin](#output-tattoo-layer-vs-painted-into-the-skin)
 - [Glow & AudioLink](#glow--audiolink)
 - [AI Designer](#ai-designer)
@@ -81,7 +82,7 @@ Every setting has a **↺** button that resets it to its default.
 | Setting | What it does |
 |---|---|
 | **Body part** | Where on the body. Torso spots (*Chest (front)*, *Upper back*, *Belly*, *Lower back*, *Hips*, *Sides*…) also set the right side of the body for you. Arms, legs, hands, feet, neck and head are listed by name. |
-| **Shape** | **Wrap**: around a limb or the torso like a bottle label. **Flat**: straight projection from one direction. **Conform**: unfolds over the skin like a real transfer, with no stretching on curves (breasts, shoulders, butt, back). **Path**: click points on the body and the tattoo follows them over the skin across body parts, e.g. a snake from the ankle winding up to the neck (optional tail/head images, repeat or stretch, Smoothness, move the whole path). |
+| **Shape** | **Wrap**: around a limb or the torso like a bottle label. **Flat**: straight projection from one direction. **Conform**: unfolds over the skin like a real transfer, with no stretching on curves (breasts, shoulders, butt, back). **Path**: click points on the body and the tattoo follows them over the skin across body parts, e.g. a snake from the ankle winding up to the neck See [Path shape](#-path-shape-snakes-vines-and-chains-over-the-whole-body). |
 | **Along** | Position along the body part, in bone lengths: 0 = start (shoulder, hip, waist), 1 = end (elbow, knee, chest). |
 | **Around** | 0° = front, 90° = avatar's right, 180° = back, −90° = left. |
 | **Left / right**, **Up / down** | Slide the tattoo on the skin in centimeters. Use *Up / down* for big pieces that must reach far (e.g. a belly piece down to the feet). |
@@ -118,6 +119,84 @@ Every setting has a **↺** button that resets it to its default.
 | **In-game menu toggles** | *Tattoo layer only, needs [VRCFury](https://vrcfury.com).* Apply adds a toggle for every tattoo to your avatar's menu, named like the tattoo (on by default, remembered). Glowing tattoos also get a *glow off* toggle. **Menu folder** = the folder name in the menu (anything you like, `A/B` for a sub-folder, empty = main menu). |
 | **Also tattoo on** | *Tattoo layer only.* Other materials of the body mesh the tattoo may continue onto, e.g. the face/head. Off by default so eyes, mouth and nails stay clean. |
 | **Sharp compression** | High-quality compression (BC7 on PC) for crisp lines. Twice the memory of normal compression. |
+
+---
+
+## 🐍 Path shape: snakes, vines and chains over the whole body
+
+**Path** lets a tattoo follow a line **you draw on the body**, across as many body parts as you like: a snake that starts at the ankle, winds up the leg, over the butt, around the belly, between the breasts and ends with its head on the shoulder.
+
+<p align="center">
+  <img src="Docs~/path/snake-front.jpg" height="300" alt="A snake tattoo drawn with the Path shape, front view: it crosses the belly, goes between the breasts and over the shoulder">
+  <img src="Docs~/path/snake-back.jpg" height="300" alt="The same snake from the back: it winds up the leg, over the butt and around the neck">
+</p>
+
+### 1. The right image
+
+Path bends **one long, straight image** along your line. The bottom of the image goes to the **first** point, the top to the **last** one.
+
+<p align="center">
+  <img src="Docs~/path/snake-gemini.jpg" height="320" alt="A long vertical snake made with an image AI: head at the top, tail at the bottom">
+  &nbsp;&nbsp;&nbsp;
+  <img src="Docs~/path/snake-straight.png" height="320" alt="The same snake straightened, filling the whole width, transparent background">
+</p>
+
+| Works great | Avoid |
+|---|---|
+| **Tall and narrow** (e.g. 9:16 or longer), the design **runs from the bottom to the top** | A coiled, curled or round design: the coils are already *in* the picture, so they'd be bent a second time |
+| The design **fills the whole width** of the image (left example: only ~12 % is snake, so you'd need a huge Width) | Lots of empty space left and right |
+| **Transparent** (or plain white with *Remove white background* in the AI Designer) background | A grey or coloured background: it shows up wherever the strip bends |
+| Head at the **top**, tail at the **bottom** | Head pointing sideways |
+
+**Prompt that works** (any image AI, e.g. Gemini, or InkLink's AI Designer with *Shape: Tall*):
+
+```
+long straight snake seen from above, head at the top, tail at the bottom, the body fills the image from top to bottom,
+tattoo design, bold black outlines, isolated on a plain white background
+```
+
+> 💡 Got a wiggly snake? It still works, but a straight one (right) gives a clean, even strip. Any image editor can straighten it, or ask in the [Issues](https://github.com/xXAshkaXx/InkLink/issues).
+
+### 2. Draw the path
+
+1. **+ Add tattoo**, pick the image, **Shape → Path**. Turn on **Live preview on the avatar**.
+2. Press **✏ Draw the path on the body**.
+3. In the **Scene view**, click on the skin **from the start (tail) to the end (head)**. The orange dot is the start, the pink one the end, a green line shows the path on the skin.
+4. Press **Esc** (or **✔ Done drawing**).
+
+Tips for good paths:
+- A point every **10-20 cm** is plenty. Smoothness turns your clicks into round curves.
+- Going **around a leg or the body**? Use 3-4 points per turn.
+- Keep points **in order** and **not too close** to each other: a point placed "behind" the previous one makes the path fold back on itself (a hairpin), and the image falls apart there.
+- In **creases** (cleavage, between the buttocks) the image has to fold over a deep valley and may show a tiny seam. Crossing a little higher, where the crease is shallower, looks cleanest.
+
+### 3. Controls and shortcuts
+
+| In the Scene view | What it does |
+|---|---|
+| **Click** on the skin (while drawing) | Add a point at the end of the path |
+| **Drag** a point | Move it; it sticks back onto the skin under the mouse (works any time the path is shown, not only while drawing) |
+| **Ctrl + click** a point | Delete that point |
+| **Backspace** (while drawing) | Remove the last point |
+| **Esc** or **Enter** (while drawing) | Done drawing |
+| **Ctrl + Z / Ctrl + Y** (or **↶ Back / ↷ Forward**) | Undo / redo any change, points included |
+| **Alt + drag**, **mouse wheel**, **F** | Unity's own camera: orbit, zoom, focus the selection. Zoom in close for precise points |
+
+| In the InkLink window | What it does |
+|---|---|
+| **Remove last point** / **Reverse** / **Clear** | Edit the whole path. *Reverse* swaps start and end (head ↔ tail) |
+| **Show the path in the Scene view** | Hide the green line and points once you're happy (drawing shows them again) |
+| **Move whole path left / right, up / down** | Slide the whole path; all points move and snap back onto the skin |
+| **Width** (× **Scale**) | How thick the strip is, in cm |
+| **Smoothness** | 0 = exactly through your points (with corners), 1 = lazy round curves. 0.6-0.8 looks natural |
+| **Repeat the image along the path** | On: a short seamless piece (a few scales, chain links, a vine segment) repeats over the whole length, with **Piece length** setting how long one piece is. Off: one image is stretched over the whole path (a complete snake with its own head and tail) |
+| **Start image (tail)** / **End image (head)** | Optional. With *Repeat*, add a separate tail and head and the body repeats between them. Both should point **up** |
+
+### 4. Good to know
+
+- Everything else works on a Path too: **Glow & AudioLink** (a pulse running up the snake looks amazing with *Wave up*), **Tint**, **Opacity**, **Mirror**, menu toggles, layer order.
+- The ink stays on the strip: it **never jumps** to the other thigh or the far side of a leg, even where they touch.
+- The path is saved **relative to the avatar**, so moving the avatar in the scene is fine.
 
 ---
 
