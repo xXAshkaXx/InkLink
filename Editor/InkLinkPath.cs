@@ -269,6 +269,8 @@ namespace InkLink
                 var lat = r - c.tan[k] * Vector3.Dot(r, c.tan[k]);
                 float x = (Vector3.Dot(r, c.side[k]) >= 0 ? 1 : -1) * lat.magnitude;
                 if (Mathf.Abs(x) > l.WidthMeters * 0.5f + 0.05f) continue;
+                // close in 3D but far over the skin = across a gap (the other thigh, an arm against the body)
+                if (dist[i] > Mathf.Abs(x) * 1.6f + 0.015f) continue;
                 // skin on the far side of a limb/body (deep under the curve's surface), not next to it
                 var nrmK = Vector3.Cross(c.tan[k], c.side[k]).normalized;
                 if (Mathf.Abs(Vector3.Dot(r, nrmK)) > 0.6f * Mathf.Abs(Vector3.Dot(r, c.side[k])) + 0.02f) continue;   // far outside the strip (keeps it off nearby skin, e.g. the other leg)
