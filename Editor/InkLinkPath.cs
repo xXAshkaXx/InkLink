@@ -79,7 +79,7 @@ namespace InkLink
         }
 
         /// <summary>World-space points (in order) -> a smooth curve stuck to the skin.</summary>
-        public PathCurve BuildPath(IList<Vector3> worldPoints)
+        public PathCurve BuildPath(IList<Vector3> worldPoints, float smooth = 0.5f)
         {
             var c = new PathCurve();
             if (worldPoints == null || worldPoints.Count < 2) return c;
@@ -100,13 +100,14 @@ namespace InkLink
             var pts = Resample(chain, step);
             var nrm = new List<Vector3>();
             foreach (var p in pts) nrm.Add(_wnrm[NearestWelded(p)]);
-            for (int it = 0; it < 6; it++)
+            int iters = Mathf.RoundToInt(Mathf.Lerp(3, 70, Mathf.Clamp01(smooth)));
+            for (int it = 0; it < iters; it++)
             {
                 var sm = new List<Vector3>(pts);
                 for (int i = 1; i + 1 < pts.Count; i++)
                 {
                     Vector3 avg = Vector3.zero; int n = 0;
-                    for (int j = Mathf.Max(0, i - 4); j <= Mathf.Min(pts.Count - 1, i + 4); j++) { avg += pts[j]; n++; }
+                    for (int j = Mathf.Max(0, i - 5); j <= Mathf.Min(pts.Count - 1, i + 5); j++) { avg += pts[j]; n++; }
                     avg /= n;
                     // keep the smoothing on the skin: only move along the surface, never into the body
                     var delta = avg - pts[i];
@@ -160,9 +161,44 @@ namespace InkLink
             var sb = new System.Text.StringBuilder();
             if (l.pathPoints != null) foreach (var p in l.pathPoints) sb.Append(p.ToString("F4"));
             sb.Append(avatar.transform.localToWorldMatrix.ToString());
-            string key = sb.ToString();
-            if (key != _pathKey) { _pathCache = BuildPath(PathWorldPoints(l)); _pathKey = key; }
+            string key;
+            sb.Append(l.pathSmooth.ToString("F3"));
+            key = sb.ToString();
+            if (key != _pathKey) { _pathCache = BuildPath(PathWorldPoints(l), l.pathSmooth); _pathKey = key; }
             return _pathCache;
+        }
+
+        /// <summary>
+        /// Splits Path tattoos into pieces: tail image at the start, head image at the end, the body (repeated or stretched) between.
+        /// Other tattoos pass through unchanged.
+        /// </summary>
+        public List<InkLayer> ExpandPaths(IList<InkLayer> layers)
+        {
+            var o = new List<InkLayer>();
+            foreach (var l in layers)
+            {
+                if (l == null || l.mode != InkShape.Path || !l.enabled) { o.Add(l); continue; }
+                float L = PathFor(l).Length;
+                if (L <= 0) { o.Add(l); continue; }
+                float W = l.WidthMeters;
+                float Len(Texture2D t) => t ? W * t.height / Mathf.Max(1f, t.width) : 0f;
+                float tail = Len(l.pathTail), head = Len(l.pathHead);
+                if (tail + head > L * 0.9f) { float k = L * 0.9f / (tail + head); tail *= k; head *= k; }
+                InkLayer Piece(Texture2D img, float a, float b, bool repeat)
+                {
+                    var p = l.Clone();
+                    p.image = img; p.pathOwner = l; p.pathFrom = a; p.pathTo = b; p.pathRepeat = repeat;
+                    if (repeat) p.heightCm = l.heightCm;                     // piece length of the body pattern
+                    else p.heightCm = (b - a) * 100f / Mathf.Max(l.scale, 1e-4f);
+                    p.pathTiles = repeat ? (b - a) / Mathf.Max(p.HeightMeters, 1e-4f) : 0f;
+                    p.moreGlows = l.moreGlows;
+                    return p;
+                }
+                if (l.pathTail) o.Add(Piece(l.pathTail, 0, tail, false));
+                if (l.image) o.Add(Piece(l.image, tail, L - head, l.pathRepeat));
+                if (l.pathHead) o.Add(Piece(l.pathHead, L - head, L, false));
+            }
+            return o;
         }
 
         // ---------- sticker coordinates along the curve ----------
@@ -211,11 +247,13 @@ namespace InkLink
                     if (d < bd) { bd = d; k = j; }
                 }
                 var r = p - c.pos[k];
-                float s = c.arc[k] + Mathf.Clamp(Vector3.Dot(r, c.tan[k]), -0.004f, 0.004f);
-                float side = Vector3.Dot(r, c.side[k]);
-                float x = (side >= 0 ? 1 : -1) * Mathf.Max(dist[i], Mathf.Abs(side));
-                // stretched: the whole image over the whole path; repeated: one image every H meters (the shader wraps it)
-                float v = l.pathRepeat ? s / H : s / L;
+                const float step = 0.005f;
+                float s = c.arc[k] + Mathf.Clamp(Vector3.Dot(r, c.tan[k]), -step, step);
+                // across: straight distance from the curve, measured square to it (smooth, unlike hops along mesh edges)
+                var lat = r - c.tan[k] * Vector3.Dot(r, c.tan[k]);
+                float x = (Vector3.Dot(r, c.side[k]) >= 0 ? 1 : -1) * lat.magnitude;
+                float from = l.pathOwner != null ? l.pathFrom : 0f, to = l.pathOwner != null ? l.pathTo : L;
+                float v = l.pathRepeat ? (s - from) / H : (s - from) / Mathf.Max(to - from, 1e-4f);
                 xy[i] = new Vector2(x, (v - 0.5f) * H);
                 ok[i] = true;
             }

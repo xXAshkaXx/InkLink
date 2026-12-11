@@ -131,7 +131,7 @@ namespace InkLink
             m.SetFloat("_Brightness", l.brightness);
             m.SetFloat("_EdgeFade", l.edgeFade / 100f);
             m.SetFloat("_FlipX", l.mirror ? 1 : 0);
-            m.SetFloat("_RepeatY", l.mode == InkShape.Path && l.pathRepeat ? 1 : 0);
+            m.SetFloat("_RepeatY", l.mode == InkShape.Path && l.pathRepeat ? (l.pathTiles > 0 ? l.pathTiles : 100000f) : 0f);
             m.SetFloat("_InkOff", 0);
             SetGlow(m, GlowEffect.FromLayer(l));
         }
@@ -287,16 +287,20 @@ namespace InkLink
                 if (!usedNames.Add(name)) { name = $"{name} ({index})"; usedNames.Add(name); }
                 mesh.name = name;
                 AssetDatabase.CreateAsset(mesh, AssetDatabase.GenerateUniqueAssetPath($"{folder}/{name}.asset"));
-                var mat = new Material(shader) { name = name };
-                SetupLayerMaterial(mat, l);
-                SetOrder(mat, index, project.layers.Count);
-                AssetDatabase.CreateAsset(mat, AssetDatabase.GenerateUniqueAssetPath($"{folder}/{name}.mat"));
-                project.overlayMeshes.Add(mesh); project.overlayMaterials.Add(mat);
-                var mats = new List<Material> { mat };
+                project.overlayMeshes.Add(mesh);
+                var mats = new List<Material>();
+                for (int u = 0; u < used.Count; u++)   // one per piece (a Path tattoo can be tail + body + head)
+                {
+                    var mat = new Material(shader) { name = used.Count == 1 ? name : $"{name} {u + 1}" };
+                    SetupLayerMaterial(mat, used[u]);
+                    SetOrder(mat, index, project.layers.Count);
+                    AssetDatabase.CreateAsset(mat, AssetDatabase.GenerateUniqueAssetPath($"{folder}/{mat.name}.mat"));
+                    project.overlayMaterials.Add(mat); mats.Add(mat);
+                }
                 for (int k = 0; k < extraGlows.Count; k++)
                 {
                     var gm = new Material(shader) { name = $"{name} glow {k + 2}" };
-                    SetupGlowPass(gm, l, extraGlows[k].glow);
+                    SetupGlowPass(gm, extraGlows[k].layer, extraGlows[k].glow);
                     SetOrder(gm, index, project.layers.Count);
                     AssetDatabase.CreateAsset(gm, AssetDatabase.GenerateUniqueAssetPath($"{folder}/{gm.name}.mat"));
                     project.overlayMaterials.Add(gm); mats.Add(gm);

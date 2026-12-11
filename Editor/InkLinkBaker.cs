@@ -389,6 +389,7 @@ namespace InkLink
         /// <summary>Bakes all enabled layers over <paramref name="baseTex"/>. Result stays in <see cref="Result"/>.</summary>
         public RenderTexture Bake(Texture baseTex, IList<InkLayer> layers, int size = 0)
         {
+            layers = ExpandPaths(layers);
             // bake at the skin texture's size, but never tiny (solid-colour skins are often 4x4 or 32x32)
             int w = baseTex ? Mathf.Max(baseTex.width, 1024) : 2048, h = baseTex ? Mathf.Max(baseTex.height, 1024) : 2048;
             if (size > 0) { float k = size / (float)Mathf.Max(w, h); w = Mathf.RoundToInt(w * k); h = Mathf.RoundToInt(h * k); }
@@ -433,7 +434,7 @@ namespace InkLink
                 _mat.SetVector("_MidNormal", avatar.transform.right);
                 _mat.SetFloat("_MidSide", !l.stopAtCentre || l.mode == InkShape.Path ? 0f : bn.StartsWith("Left") ? -1f : bn.StartsWith("Right") ? 1f : 0f);
                 _mat.SetFloat("_FlipX", l.mirror ? 1 : 0);
-                _mat.SetFloat("_RepeatY", l.mode == InkShape.Path && l.pathRepeat ? 1 : 0);
+                _mat.SetFloat("_RepeatY", l.mode == InkShape.Path && l.pathRepeat ? (l.pathTiles > 0 ? l.pathTiles : 100000f) : 0f);
                 _mat.SetFloat("_Opacity", l.opacity);
                 _mat.SetFloat("_Brightness", l.brightness);
                 _mat.SetFloat("_EdgeFade", l.edgeFade / 100f);
@@ -502,6 +503,7 @@ namespace InkLink
         /// </summary>
         public Mesh BuildOverlay(IList<InkLayer> layers, out List<InkLayer> used)
         {
+            layers = ExpandPaths(layers);
             used = new List<InkLayer>();
             var src = renderer.sharedMesh;
             var mv = src.vertices; var mn = src.normals; var muv = src.uv;
@@ -547,7 +549,7 @@ namespace InkLink
                     {
                         if (k != 0 && turn == Vector2.zero) continue;
                         Vector2 o = turn * k;
-                        hit = !(maxX + o.x < 0 || minX + o.x > 1 || maxY + o.y < 0 || (minY + o.y > 1 && !repeatY));
+                        hit = !(maxX + o.x < 0 || minX + o.x > 1 || maxY + o.y < 0 || minY + o.y > (repeatY ? (l.pathTiles > 0 ? l.pathTiles : 100000f) : 1));
                     }
                     if (!hit) continue;                                                // nowhere near the image
                     if (!seam && (maxX - minX > 0.5f || maxY - minY > 0.5f)) continue;   // degenerate

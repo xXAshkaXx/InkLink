@@ -403,8 +403,11 @@ namespace InkLink
                 Prop(el, "widthCm", isPath ? "Width (cm, how wide the strip is)" : "Width (cm)");
                 if (isPath)
                 {
+                    Prop(el, "pathSmooth", "Smoothness");
                     Prop(el, "pathRepeat", "Repeat the image along the path");
                     if (el.FindPropertyRelative("pathRepeat").boolValue) Prop(el, "heightCm", "Piece length (cm, 0 = auto)");
+                    Prop(el, "pathTail", "Start image (tail, optional)");
+                    Prop(el, "pathHead", "End image (head, optional)");
                 }
                 else
                 {
@@ -712,6 +715,9 @@ namespace InkLink
             l.FindPropertyRelative("fillAround").boolValue = d.fillAround;
             l.FindPropertyRelative("pathPoints").arraySize = 0;
             l.FindPropertyRelative("pathRepeat").boolValue = d.pathRepeat;
+            l.FindPropertyRelative("pathSmooth").floatValue = d.pathSmooth;
+            l.FindPropertyRelative("pathTail").objectReferenceValue = null;
+            l.FindPropertyRelative("pathHead").objectReferenceValue = null;
             l.FindPropertyRelative("tint").colorValue = d.tint;
             l.FindPropertyRelative("limitToBodyPart").boolValue = d.limitToBodyPart;
             l.FindPropertyRelative("spread").intValue = d.spread;
@@ -842,12 +848,12 @@ namespace InkLink
             for (int i = 0; i < used.Count; i++)
             {
                 InkLinkApply.SetupLayerMaterial(previewMats[i], used[i]);
-                InkLinkApply.SetOrder(previewMats[i], project.layers.IndexOf(used[i]) + 1, n);
+                InkLinkApply.SetOrder(previewMats[i], project.layers.IndexOf(used[i].Owner) + 1, n);
             }
             for (int k = 0; k < extras.Count; k++)
             {
                 InkLinkApply.SetupGlowPass(previewMats[used.Count + k], extras[k].layer, extras[k].glow);
-                InkLinkApply.SetOrder(previewMats[used.Count + k], project.layers.IndexOf(extras[k].layer) + 1, n);
+                InkLinkApply.SetOrder(previewMats[used.Count + k], project.layers.IndexOf(extras[k].layer.Owner) + 1, n);
             }
             previewGlowing = used.Any(u => u.glow && u.audioLink) || extras.Any(e => e.glow.audioLink);
             UpdatePreviewClock();

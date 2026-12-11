@@ -169,6 +169,18 @@ namespace InkLink
         public List<Vector3> pathPoints = new List<Vector3>();
         [Tooltip("Path shape: repeat the image along the path instead of stretching one image over it. Use a short, seamless piece (e.g. a few scales of a snake's body) - perfect for long snakes, chains and vines.")]
         public bool pathRepeat = true;
+        [Tooltip("Path shape: how much the path is smoothed. 0 = goes exactly through your points with corners, 1 = very round, lazy curves.")]
+        [Range(0f, 1f)] public float pathSmooth = 0.5f;
+        [Tooltip("Path shape (optional): image for the START of the path, e.g. the snake's tail. Should point up (towards the body).")]
+        public Texture2D pathTail;
+        [Tooltip("Path shape (optional): image for the END of the path, e.g. the snake's head. Should point up (away from the body).")]
+        public Texture2D pathHead;
+
+        // ---- runtime only (the Path shape is split into tail / body / head pieces while building) ----
+        [NonSerialized] public InkLayer pathOwner;        // the tattoo this piece belongs to
+        [NonSerialized] public float pathFrom, pathTo;     // meters along the path
+        [NonSerialized] public float pathTiles;            // image repeats shown (shader cuts the rest), 0 = no limit
+        public InkLayer Owner => pathOwner ?? this;
 
         [Tooltip("Only paint skin that moves with this body part (and its neighbours). Stops a leg tattoo leaking onto the other leg or the hands.")]
         public bool limitToBodyPart = true;

@@ -16,7 +16,7 @@ Shader "InkLink/Tattoo Layer"
         [NoScaleOffset] _SkinTex ("Skin texture (to keep ink colours true)", 2D) = "white" {}
         _SkinColor ("Skin colour multiplier", Color) = (1,1,1,1)
         [Toggle] _FlipX ("Mirror", Float) = 0
-        [Toggle] _RepeatY ("Repeat along the height (Path)", Float) = 0
+        _RepeatY ("Repeats along the height (Path, 0 = off)", Float) = 0
 
         [HideInInspector] _Order ("Layer order (higher = on top, covers the ones below)", Range(0,255)) = 0
         [HideInInspector] _InkOff ("Glow only (extra glow effect)", Float) = 0
@@ -85,7 +85,7 @@ Shader "InkLink/Tattoo Layer"
         bool InkUV(inout float2 uv, inout float2 dx, inout float2 dy)
         {
             if (_FlipX > 0.5) { uv.x = 1 - uv.x; dx.x = -dx.x; dy.x = -dy.x; }
-            if (_RepeatY > 0.5) { if (uv.y < -0.01) return false; uv.y = frac(uv.y); }
+            if (_RepeatY > 0) { if (uv.y < -0.01 || uv.y > _RepeatY) return false; uv.y = frac(uv.y); }
             return all(uv >= 0) && all(uv <= 1);
         }
 
