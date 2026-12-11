@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.2 (2026-12-11)
+- Tattoo layer now follows the body's **animated blendshapes** (VRCFury Blendshape Link). Fixes tattoos getting covered by the skin when an outfit toggle (stockings, pants...) squishes or shrinks the body.
+
 ## 0.6.1 (2026-12-11)
 - Path: no more holes or stray lines. Ink goes into creases (cleavage, between the buttocks) and over bulges (breasts, shoulders), but never jumps to the other thigh or the far side of a leg.
 - Path: the smoothed path stays on the skin in hollow areas (neck, armpit).

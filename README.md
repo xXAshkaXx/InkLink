@@ -197,6 +197,7 @@ Tips for good paths:
 - Everything else works on a Path too: **Glow & AudioLink** (a pulse running up the snake looks amazing with *Wave up*), **Tint**, **Opacity**, **Mirror**, menu toggles, layer order.
 - The ink stays on the strip: it **never jumps** to the other thigh or the far side of a leg, even where they touch.
 - The path is saved **relative to the avatar**, so moving the avatar in the scene is fine.
+- Outfit toggles that squish the body (e.g. a "squish" blendshape under stockings) move the tattoos with the skin too: InkLink links the tattoo layer to all body blendshapes (needs VRCFury).
 
 ---
 
