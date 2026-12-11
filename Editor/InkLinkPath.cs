@@ -114,6 +114,7 @@ namespace InkLink
                     sm[i] = pts[i] + delta - nrm[i] * Mathf.Min(0f, Vector3.Dot(delta, nrm[i]));
                 }
                 pts = sm;
+                if (it % 10 == 9 || it == iters - 1) ProjectOnSkin(pts, nrm);
             }
 
             int m = pts.Count;
@@ -139,6 +140,19 @@ namespace InkLink
             }
             c.side = sideS;
             return c;
+        }
+
+        /// <summary>Smoothing lifts the curve off hollow areas (neck, armpit, waist): put every point back on the skin.</summary>
+        void ProjectOnSkin(List<Vector3> pts, List<Vector3> nrm)
+        {
+            for (int i = 0; i < pts.Count; i++)
+            {
+                int v = NearestWelded(pts[i]);
+                if (v < 0) continue;
+                var n = _wnrm[v];
+                pts[i] -= n * Vector3.Dot(pts[i] - _wpos[v], n);   // onto the skin's tangent plane at the nearest point
+                nrm[i] = n;
+            }
         }
 
         static List<Vector3> Resample(List<Vector3> line, float step)
