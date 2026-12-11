@@ -245,7 +245,7 @@ namespace InkLink
                     var p = l.Clone();
                     p.image = img; p.pathOwner = l; p.pathFrom = a; p.pathTo = b; p.pathRepeat = repeat;
                     if (repeat) p.heightCm = l.heightCm;                     // piece length of the body pattern
-                    else p.heightCm = (b - a) * 100f / Mathf.Max(l.scale, 1e-4f);
+                    else p.heightCm = (b - a) * 100f;
                     p.pathTiles = repeat ? (b - a) / Mathf.Max(p.HeightMeters, 1e-4f) : 0f;
                     p.moreGlows = l.moreGlows;
                     return p;

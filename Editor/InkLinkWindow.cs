@@ -404,8 +404,8 @@ namespace InkLink
                     Prop(el, "sidewaysCm", "Left / right (cm)");
                     Prop(el, "upDownCm", "Up / down (cm)");
                 }
-                Prop(el, "scale", "Scale (whole tattoo)");
-                Prop(el, "widthCm", isPath ? "Width (cm, how wide the strip is)" : "Width (cm)");
+                if (!isPath) Prop(el, "scale", "Scale (whole tattoo)");
+                Prop(el, "widthCm", isPath ? "Width (cm, how thick the snake/strip is)" : "Width (cm)");
                 if (isPath)
                 {
                     Prop(el, "pathSmooth", "Smoothness");
