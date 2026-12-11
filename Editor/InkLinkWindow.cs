@@ -931,6 +931,11 @@ namespace InkLink
 
         // ---------------------------------------------------------------- path shape
         bool drawingPath;
+        static bool ShowPath
+        {
+            get => EditorPrefs.GetBool("InkLink.ShowPath", true);
+            set => EditorPrefs.SetBool("InkLink.ShowPath", value);
+        }
 
         void DrawPathTools(SerializedProperty el)
         {
@@ -949,6 +954,8 @@ namespace InkLink
                     SceneView.RepaintAll();
                 }
                 GUI.backgroundColor = old;
+                bool show = EditorGUILayout.ToggleLeft("Show the path in the Scene view (green lines + points)", ShowPath);
+                if (show != ShowPath) { ShowPath = show; SceneView.RepaintAll(); }
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     using (new EditorGUI.DisabledScope(n == 0))
@@ -981,6 +988,7 @@ namespace InkLink
 
         void PathSceneGUI(InkLayer l)
         {
+            if (!ShowPath && !drawingPath) return;   // hidden (drawing always shows it)
             var e = Event.current;
             var pts = baker.PathWorldPoints(l);
             // the curve on the skin
