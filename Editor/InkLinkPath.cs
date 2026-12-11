@@ -313,7 +313,7 @@ namespace InkLink
                 if (dist[i] > Mathf.Abs(x) * 1.6f + 0.015f) continue;
                 // skin on the far side of a limb/body (deep under the curve's surface), not next to it
                 var nrmK = Vector3.Cross(c.tan[k], c.side[k]).normalized;
-                if (Mathf.Abs(Vector3.Dot(r, nrmK)) > 0.6f * Mathf.Abs(Vector3.Dot(r, c.side[k])) + 0.02f) continue;   // far outside the strip (keeps it off nearby skin, e.g. the other leg)
+                if (Mathf.Abs(Vector3.Dot(r, nrmK)) > 1.0f * Mathf.Abs(Vector3.Dot(r, c.side[k])) + 0.035f) continue;   // lenient: breasts and shoulders bulge a lot   // far outside the strip (keeps it off nearby skin, e.g. the other leg)
                 float from = l.pathOwner != null ? l.pathFrom : 0f, to = l.pathOwner != null ? l.pathTo : L;
                 float v = l.pathRepeat ? (s - from) / H : (s - from) / Mathf.Max(to - from, 1e-4f);
                 xy[i] = new Vector2(x, (v - 0.5f) * H);
