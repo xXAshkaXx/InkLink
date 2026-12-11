@@ -156,6 +156,37 @@
           "changelogUrl": "https://github.com/xXAshkaXx/InkLink/blob/main/CHANGELOG.md",
           "documentationUrl": "https://github.com/xXAshkaXx/InkLink#readme",
           "zipSHA256": "1585cd888ae3310b31120d91d5363e1c67a0fbe12a66867d6d2c7bcbf538924c"
+        },
+        "0.6.0": {
+          "name": "dev.inklink.tattoo",
+          "displayName": "InkLink - Avatar Tattoo Tool",
+          "version": "0.6.0",
+          "unity": "2022.3",
+          "description": "Tattoos for any humanoid VRChat avatar: pick a body part, drop an image or generate one with the local AI Designer, see it live. Wraps limbs, follows curves, stays sharp up close with the Tattoo layer output - and can glow to the music with AudioLink. Original files are never touched.",
+          "author": {
+            "name": "InkLink contributors",
+            "url": "https://github.com/xXAshkaXx/InkLink"
+          },
+          "license": "MIT",
+          "keywords": [
+            "vrchat",
+            "avatar",
+            "tattoo",
+            "texture",
+            "decal",
+            "stable-diffusion",
+            "ai",
+            "audiolink",
+            "glow",
+            "vrcfury"
+          ],
+          "vpmDependencies": {},
+          "legacyFolders": {},
+          "legacyFiles": {},
+          "url": "https://github.com/xXAshkaXx/InkLink/releases/download/v0.6.0/dev.inklink.tattoo-0.6.0.zip",
+          "changelogUrl": "https://github.com/xXAshkaXx/InkLink/blob/main/CHANGELOG.md",
+          "documentationUrl": "https://github.com/xXAshkaXx/InkLink#readme",
+          "zipSHA256": "99123eaa1110db790690df8b8cf1d8107f4f9dade942d84881904306f83ed96e"
         }
       }
     }
