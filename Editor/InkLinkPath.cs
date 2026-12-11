@@ -42,10 +42,36 @@ namespace InkLink
             public float Length => arc == null || arc.Length == 0 ? 0 : arc[arc.Length - 1];
         }
 
+        // spatial grid over the welded vertices: nearest-vertex lookups in microseconds instead of scanning the whole mesh
+        Dictionary<Vector3Int, List<int>> _grid; const float Cell = 0.02f;
+        static Vector3Int CellOf(Vector3 p) => new Vector3Int(Mathf.FloorToInt(p.x / Cell), Mathf.FloorToInt(p.y / Cell), Mathf.FloorToInt(p.z / Cell));
+
         int NearestWelded(Vector3 p)
         {
-            int best = -1; float bd = float.MaxValue;
-            for (int i = 0; i < _wpos.Length; i++)
+            if (_grid == null)
+            {
+                _grid = new Dictionary<Vector3Int, List<int>>();
+                for (int i = 0; i < _wpos.Length; i++)
+                {
+                    if (!_inGraph[i]) continue;
+                    var k = CellOf(_wpos[i]);
+                    if (!_grid.TryGetValue(k, out var list)) _grid[k] = list = new List<int>(8);
+                    list.Add(i);
+                }
+            }
+            var c = CellOf(p); int best = -1; float bd = float.MaxValue;
+            int foundAt = -1;
+            for (int r = 1; r <= 12 && (foundAt < 0 || r <= foundAt + 1); r++)   // grow the box until found, then one ring more (exact nearest)
+            {
+                for (int x = -r; x <= r; x++) for (int y = -r; y <= r; y++) for (int z = -r; z <= r; z++)
+                {
+                    if (!_grid.TryGetValue(new Vector3Int(c.x + x, c.y + y, c.z + z), out var list)) continue;
+                    foreach (int i in list) { float d = (_wpos[i] - p).sqrMagnitude; if (d < bd) { bd = d; best = i; } }
+                }
+                if (best >= 0 && foundAt < 0) foundAt = r;
+            }
+            if (best >= 0) return best;
+            for (int i = 0; i < _wpos.Length; i++)   // very far from the body: plain scan
             {
                 if (!_inGraph[i]) continue;
                 float d = (_wpos[i] - p).sqrMagnitude;
