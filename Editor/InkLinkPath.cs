@@ -1,0 +1,228 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace InkLink
+{
+    /// <summary>
+    /// "Path" shape: the tattoo follows a curve drawn on the skin (e.g. a snake from the ankle up and around the body to the neck).
+    /// The clicked points are joined by shortest routes over the mesh, smoothed, and every vertex near the curve gets
+    /// x = signed distance across the curve (over the skin) and y = distance along it. The image's bottom is at the first point,
+    /// its top at the last one; Width sets how wide the strip is, the length is the whole path.
+    /// </summary>
+    public sealed partial class InkLinkBaker
+    {
+        // ---------- picking points on the body ----------
+        /// <summary>Closest hit of a world-space ray on the body (the baked mesh).</summary>
+        public bool RaycastBody(Ray ray, out Vector3 hit)
+        {
+            hit = default; float best = float.MaxValue;
+            Vector3 o = ray.origin, d = ray.direction;
+            for (int t = 0; t < _graphTris.Length; t += 3)
+            {
+                Vector3 a = _verts[_graphTris[t]], b = _verts[_graphTris[t + 1]], c = _verts[_graphTris[t + 2]];
+                Vector3 e1 = b - a, e2 = c - a, p = Vector3.Cross(d, e2);
+                float det = Vector3.Dot(e1, p);
+                if (Mathf.Abs(det) < 1e-12f) continue;
+                float inv = 1f / det; Vector3 s = o - a;
+                float u = Vector3.Dot(s, p) * inv; if (u < 0 || u > 1) continue;
+                Vector3 q = Vector3.Cross(s, e1);
+                float v = Vector3.Dot(d, q) * inv; if (v < 0 || u + v > 1) continue;
+                float dist = Vector3.Dot(e2, q) * inv;
+                if (dist > 0 && dist < best) { best = dist; hit = o + d * dist; }
+            }
+            return best < float.MaxValue;
+        }
+
+        // ---------- the curve ----------
+        public struct PathCurve
+        {
+            public Vector3[] pos, tan, side;   // samples every ~5 mm
+            public float[] arc;                // distance from the start
+            public int[] vert;                 // nearest welded vertex of each sample
+            public float Length => arc == null || arc.Length == 0 ? 0 : arc[arc.Length - 1];
+        }
+
+        int NearestWelded(Vector3 p)
+        {
+            int best = -1; float bd = float.MaxValue;
+            for (int i = 0; i < _wpos.Length; i++)
+            {
+                if (!_inGraph[i]) continue;
+                float d = (_wpos[i] - p).sqrMagnitude;
+                if (d < bd) { bd = d; best = i; }
+            }
+            return best;
+        }
+
+        /// <summary>Shortest route over the mesh from a to b (welded vertices), a included.</summary>
+        List<int> Route(int a, int b)
+        {
+            var dist = new Dictionary<int, float> { [a] = 0 }; var par = new Dictionary<int, int>();
+            var done = new HashSet<int>(); var heap = new MinHeap(); heap.Push(0, a);
+            while (heap.Count > 0)
+            {
+                int q = heap.Pop(out float dq);
+                if (!done.Add(q)) continue;
+                if (q == b) break;
+                foreach (int nb in _adj[q])
+                {
+                    if (done.Contains(nb)) continue;
+                    float nd = dq + (_wpos[nb] - _wpos[q]).magnitude;
+                    if (!dist.TryGetValue(nb, out float od) || nd < od) { dist[nb] = nd; par[nb] = q; heap.Push(nd, nb); }
+                }
+            }
+            var path = new List<int>();
+            if (!done.Contains(b)) { path.Add(a); return path; }   // not connected: jump
+            for (int v = b; v != a; v = par[v]) path.Add(v);
+            path.Add(a); path.Reverse();
+            return path;
+        }
+
+        /// <summary>World-space points (in order) -> a smooth curve stuck to the skin.</summary>
+        public PathCurve BuildPath(IList<Vector3> worldPoints)
+        {
+            var c = new PathCurve();
+            if (worldPoints == null || worldPoints.Count < 2) return c;
+            var snapped = new List<int>();
+            foreach (var p in worldPoints) { int v = NearestWelded(p); if (v >= 0 && (snapped.Count == 0 || snapped[snapped.Count - 1] != v)) snapped.Add(v); }
+            if (snapped.Count < 2) return c;
+
+            var chain = new List<Vector3>(); var chainNrm = new List<Vector3>();
+            for (int k = 0; k + 1 < snapped.Count; k++)
+            {
+                var r = Route(snapped[k], snapped[k + 1]);
+                for (int i = k == 0 ? 0 : 1; i < r.Count; i++) { chain.Add(_wpos[r[i]]); chainNrm.Add(_wnrm[r[i]]); }
+                if (r.Count == 1) { chain.Add(_wpos[snapped[k + 1]]); chainNrm.Add(_wnrm[snapped[k + 1]]); }
+            }
+
+            // resample evenly, then smooth (mesh routes zig-zag along edges)
+            const float step = 0.005f;
+            var pts = Resample(chain, step);
+            var nrm = new List<Vector3>();
+            foreach (var p in pts) nrm.Add(_wnrm[NearestWelded(p)]);
+            for (int it = 0; it < 6; it++)
+            {
+                var sm = new List<Vector3>(pts);
+                for (int i = 1; i + 1 < pts.Count; i++)
+                {
+                    Vector3 avg = Vector3.zero; int n = 0;
+                    for (int j = Mathf.Max(0, i - 4); j <= Mathf.Min(pts.Count - 1, i + 4); j++) { avg += pts[j]; n++; }
+                    avg /= n;
+                    // keep the smoothing on the skin: only move along the surface, never into the body
+                    var delta = avg - pts[i];
+                    sm[i] = pts[i] + delta - nrm[i] * Mathf.Min(0f, Vector3.Dot(delta, nrm[i]));
+                }
+                pts = sm;
+            }
+
+            int m = pts.Count;
+            c.pos = pts.ToArray(); c.tan = new Vector3[m]; c.side = new Vector3[m]; c.arc = new float[m]; c.vert = new int[m];
+            for (int i = 0; i < m; i++)
+            {
+                c.vert[i] = NearestWelded(c.pos[i]);
+                if (i > 0) c.arc[i] = c.arc[i - 1] + (c.pos[i] - c.pos[i - 1]).magnitude;
+                var t = c.pos[Mathf.Min(m - 1, i + 2)] - c.pos[Mathf.Max(0, i - 2)];
+                var n = _wnrm[c.vert[i]];
+                t = Vector3.ProjectOnPlane(t, n).normalized;
+                c.tan[i] = t;
+                c.side[i] = Vector3.Cross(n, t).normalized;   // the viewer's right, looking at the skin with the path going up
+            }
+            return c;
+        }
+
+        static List<Vector3> Resample(List<Vector3> line, float step)
+        {
+            var o = new List<Vector3> { line[0] };
+            float carry = 0;
+            for (int i = 1; i < line.Count; i++)
+            {
+                Vector3 a = line[i - 1], b = line[i]; float len = (b - a).magnitude;
+                float t = step - carry;
+                while (t <= len) { o.Add(Vector3.Lerp(a, b, t / len)); t += step; }
+                carry = len - (t - step);
+            }
+            if ((o[o.Count - 1] - line[line.Count - 1]).sqrMagnitude > 1e-8f) o.Add(line[line.Count - 1]);
+            return o;
+        }
+
+        /// <summary>The tattoo's points in world space (they are stored relative to the avatar).</summary>
+        public List<Vector3> PathWorldPoints(InkLayer l)
+        {
+            var w = new List<Vector3>();
+            if (l.pathPoints == null) return w;
+            foreach (var p in l.pathPoints) w.Add(avatar.transform.TransformPoint(p));
+            return w;
+        }
+
+        string _pathKey; PathCurve _pathCache;
+        public PathCurve PathFor(InkLayer l)
+        {
+            var sb = new System.Text.StringBuilder();
+            if (l.pathPoints != null) foreach (var p in l.pathPoints) sb.Append(p.ToString("F4"));
+            sb.Append(avatar.transform.localToWorldMatrix.ToString());
+            string key = sb.ToString();
+            if (key != _pathKey) { _pathCache = BuildPath(PathWorldPoints(l)); _pathKey = key; }
+            return _pathCache;
+        }
+
+        // ---------- sticker coordinates along the curve ----------
+        /// <summary>Same format as Conform(): (x, y) in meters around the image centre, w = 1 where the tattoo can be.</summary>
+        List<Vector4> PathCoords(InkLayer l)
+        {
+            var outp = new List<Vector4>(new Vector4[_verts.Length]);
+            var c = PathFor(l);
+            if (c.pos == null || c.pos.Length < 2) return outp;
+            int n = _wpos.Length, m = c.pos.Length;
+            float L = Mathf.Max(c.Length, 1e-4f), H = Mathf.Max(l.HeightMeters, 1e-5f);
+            float maxDist = l.WidthMeters * 0.5f * 1.15f + 0.01f;
+
+            // multi-source Dijkstra from the curve: every vertex learns how far it is from the curve (over the skin) and which sample is nearest
+            var dist = new float[n]; var lab = new int[n]; var done = new bool[n];
+            for (int i = 0; i < n; i++) { dist[i] = float.MaxValue; lab[i] = -1; }
+            var heap = new MinHeap();
+            for (int j = 0; j < m; j++)
+            {
+                int v = c.vert[j]; if (v < 0) continue;
+                float d0 = (_wpos[v] - c.pos[j]).magnitude;
+                if (d0 < dist[v]) { dist[v] = d0; lab[v] = j; heap.Push(d0, v); }
+            }
+            while (heap.Count > 0)
+            {
+                int q = heap.Pop(out float dq);
+                if (done[q] || dq > dist[q]) continue;
+                done[q] = true;
+                foreach (int nb in _adj[q])
+                {
+                    if (done[nb]) continue;
+                    float nd = dq + (_wpos[nb] - _wpos[q]).magnitude;
+                    if (nd < dist[nb] && nd <= maxDist) { dist[nb] = nd; lab[nb] = lab[q]; heap.Push(nd, nb); }
+                }
+            }
+
+            var xy = new Vector2[n]; var ok = new bool[n];
+            for (int i = 0; i < n; i++)
+            {
+                if (!done[i] || lab[i] < 0) continue;
+                // refine along the curve near the label (a small window, so a loop round the leg never grabs the next loop)
+                Vector3 p = _wpos[i]; int k = lab[i]; float bd = (p - c.pos[k]).sqrMagnitude;
+                for (int j = Mathf.Max(0, lab[i] - 8); j <= Mathf.Min(m - 1, lab[i] + 8); j++)
+                {
+                    float d = (p - c.pos[j]).sqrMagnitude;
+                    if (d < bd) { bd = d; k = j; }
+                }
+                var r = p - c.pos[k];
+                float s = c.arc[k] + Mathf.Clamp(Vector3.Dot(r, c.tan[k]), -0.004f, 0.004f);
+                float side = Vector3.Dot(r, c.side[k]);
+                float x = (side >= 0 ? 1 : -1) * Mathf.Max(dist[i], Mathf.Abs(side));
+                xy[i] = new Vector2(x, (s / L - 0.5f) * H);
+                ok[i] = true;
+            }
+            for (int i = 0; i < _verts.Length; i++)
+            {
+                int w = _weld[i];
+                if (ok[w]) outp[i] = new Vector4(xy[w].x, xy[w].y, 0, 1);
+            }
+            return outp;
+        }
+    }
+}

@@ -389,14 +389,23 @@ namespace InkLink
                 DrawBodyPart(el);
                 DrawCopyToOtherSide(el);
                 Prop(el, "mode", "Shape");
-                Prop(el, "along", "Along (0 = top/start, 1 = end)");
-                Prop(el, "around", "Around (°, 0 = front)");
-                Prop(el, "sidewaysCm", "Left / right (cm)");
-                Prop(el, "upDownCm", "Up / down (cm)");
+                bool isPath = (InkShape)el.FindPropertyRelative("mode").enumValueIndex == InkShape.Path;
+                if (isPath) DrawPathTools(el);
+                else
+                {
+                    if (drawingPath) { drawingPath = false; SceneView.RepaintAll(); }
+                    Prop(el, "along", "Along (0 = top/start, 1 = end)");
+                    Prop(el, "around", "Around (°, 0 = front)");
+                    Prop(el, "sidewaysCm", "Left / right (cm)");
+                    Prop(el, "upDownCm", "Up / down (cm)");
+                }
                 Prop(el, "scale", "Scale (whole tattoo)");
-                Prop(el, "widthCm", "Width (cm)");
-                Prop(el, "heightCm", "Height (cm, 0 = auto)");
-                Prop(el, "rotation", "Rotation (°)");
+                Prop(el, "widthCm", isPath ? "Width (cm, how wide the strip is)" : "Width (cm)");
+                if (!isPath)
+                {
+                    Prop(el, "heightCm", "Height (cm, 0 = auto)");
+                    Prop(el, "rotation", "Rotation (°)");
+                }
                 Prop(el, "mirror"); Prop(el, "opacity"); Prop(el, "brightness", "Brightness"); Prop(el, "edgeFade", "Edge fade (%)");
                 if ((InkShape)el.FindPropertyRelative("mode").enumValueIndex == InkShape.Wrap)
                 {
@@ -696,6 +705,7 @@ namespace InkLink
             l.FindPropertyRelative("edgeFade").floatValue = d.edgeFade;
             l.FindPropertyRelative("keepWrapping").boolValue = d.keepWrapping;
             l.FindPropertyRelative("fillAround").boolValue = d.fillAround;
+            l.FindPropertyRelative("pathPoints").arraySize = 0;
             l.FindPropertyRelative("tint").colorValue = d.tint;
             l.FindPropertyRelative("limitToBodyPart").boolValue = d.limitToBodyPart;
             l.FindPropertyRelative("spread").intValue = d.spread;
@@ -902,11 +912,116 @@ namespace InkLink
             livePreview = false;
         }
 
+        // ---------------------------------------------------------------- path shape
+        bool drawingPath;
+
+        void DrawPathTools(SerializedProperty el)
+        {
+            var l = project.layers[selectedLayer];
+            int n = l.pathPoints?.Count ?? 0;
+            float len = baker != null && n >= 2 ? baker.PathFor(l).Length : 0;
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                EditorGUILayout.LabelField($"Path: {n} points" + (len > 0 ? $"  ·  {len * 100f:0} cm long" : ""), EditorStyles.boldLabel);
+                var old = GUI.backgroundColor;
+                if (drawingPath) GUI.backgroundColor = new Color(0.3f, 1f, 0.45f);
+                if (GUILayout.Button(drawingPath ? "✔ Done drawing" : "✏ Draw the path on the body", GUILayout.Height(26)))
+                {
+                    drawingPath = !drawingPath;
+                    if (drawingPath && !livePreview) EditorUtility.DisplayDialog("InkLink", "Turn on \"Live preview on the avatar\" to draw the path.", "OK");
+                    SceneView.RepaintAll();
+                }
+                GUI.backgroundColor = old;
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    using (new EditorGUI.DisabledScope(n == 0))
+                    {
+                        if (GUILayout.Button("Remove last point")) EditPath(p => p.RemoveAt(p.Count - 1));
+                        if (GUILayout.Button("Reverse")) EditPath(p => p.Reverse());
+                        if (GUILayout.Button("Clear") && EditorUtility.DisplayDialog("InkLink", "Remove all points of this path?", "Clear", "Cancel")) EditPath(p => p.Clear());
+                    }
+                }
+                EditorGUILayout.LabelField(drawingPath
+                    ? "Click on the body in the Scene view, from the START (tail / bottom of the image) to the END (head / top). Every 10-20 cm is enough; go round a leg with 3-4 points per turn. Drag a point to move it, Ctrl+click a point to delete it."
+                    : "The image runs along the path: its bottom at point 1, its top at the last point. Use a long, narrow image (AI Designer: Shape = Tall).",
+                    EditorStyles.wordWrappedMiniLabel);
+                if (n < 2) EditorGUILayout.HelpBox("Add at least 2 points.", MessageType.Info);
+            }
+        }
+
+        void EditPath(Action<List<Vector3>> change)
+        {
+            so.ApplyModifiedProperties();
+            Undo.RecordObject(project, "InkLink path");
+            var l = project.layers[selectedLayer];
+            l.pathPoints ??= new List<Vector3>();
+            change(l.pathPoints);
+            EditorUtility.SetDirty(project);
+            so.Update();
+            dirty = true;
+            Repaint(); SceneView.RepaintAll();
+        }
+
+        void PathSceneGUI(InkLayer l)
+        {
+            var e = Event.current;
+            var pts = baker.PathWorldPoints(l);
+            // the curve on the skin
+            var c = baker.PathFor(l);
+            if (c.pos != null && c.pos.Length > 1)
+            {
+                Handles.color = new Color(0.2f, 1f, 0.4f, 0.9f);
+                Handles.DrawAAPolyLine(4f, c.pos);
+                // width guides
+                float hw = l.WidthMeters * 0.5f;
+                var left = new Vector3[c.pos.Length]; var right = new Vector3[c.pos.Length];
+                for (int i = 0; i < c.pos.Length; i++) { left[i] = c.pos[i] - c.side[i] * hw; right[i] = c.pos[i] + c.side[i] * hw; }
+                Handles.color = new Color(0.2f, 1f, 0.4f, 0.35f);
+                Handles.DrawAAPolyLine(2f, left); Handles.DrawAAPolyLine(2f, right);
+            }
+            else if (pts.Count == 2) { Handles.color = Color.green; Handles.DrawLine(pts[0], pts[1], 2f); }
+
+            // points: drag to move (snaps back onto the skin), ctrl+click to delete
+            for (int i = 0; i < pts.Count; i++)
+            {
+                float size = HandleUtility.GetHandleSize(pts[i]) * 0.06f;
+                Handles.color = i == 0 ? new Color(1f, 0.5f, 0.1f) : i == pts.Count - 1 ? new Color(1f, 0.2f, 0.8f) : Color.white;
+                if (e.control && e.type == EventType.MouseDown && e.button == 0 &&
+                    HandleUtility.DistanceToCircle(pts[i], size) < 4f)
+                {
+                    int k = i; EditPath(p => p.RemoveAt(k)); e.Use(); return;
+                }
+                EditorGUI.BeginChangeCheck();
+                var np = Handles.FreeMoveHandle(pts[i], size, Vector3.zero, Handles.SphereHandleCap);
+                if (EditorGUI.EndChangeCheck())
+                {
+                    var ray = HandleUtility.GUIPointToWorldRay(HandleUtility.WorldToGUIPoint(np));
+                    if (baker.RaycastBody(ray, out var hit)) { int k = i; var local = avatar.transform.InverseTransformPoint(hit); EditPath(p => p[k] = local); }
+                }
+                Handles.Label(pts[i] + Vector3.up * size * 2f, i == 0 ? "start" : i == pts.Count - 1 ? $"{i + 1} end" : (i + 1).ToString());
+            }
+
+            if (!drawingPath) return;
+            int id = GUIUtility.GetControlID(FocusType.Passive);
+            if (e.type == EventType.Layout) HandleUtility.AddDefaultControl(id);
+            if (e.type == EventType.MouseDown && e.button == 0 && !e.alt && !e.control && HandleUtility.nearestControl == id)
+            {
+                var ray = HandleUtility.GUIPointToWorldRay(e.mousePosition);
+                if (baker.RaycastBody(ray, out var hit))
+                {
+                    var local = avatar.transform.InverseTransformPoint(hit);
+                    EditPath(p => p.Add(local));
+                }
+                e.Use();
+            }
+        }
+
         // ---------------------------------------------------------------- scene view helpers
         void OnSceneGUI(SceneView sv)
         {
             if (baker == null || !project || project.layers.Count == 0) return;
             var l = project.layers[Mathf.Clamp(selectedLayer, 0, project.layers.Count - 1)];
+            if (l.mode == InkShape.Path) { PathSceneGUI(l); return; }
             if (!avatar.GetBoneTransform(l.bone)) return;
             var f = baker.GetFrame(l.bone);
             float r = baker.Radius(l, f);

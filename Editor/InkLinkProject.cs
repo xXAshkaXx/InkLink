@@ -13,6 +13,8 @@ namespace InkLink
         Flat = 1,
         [Tooltip("Unfolds the image over the skin like a real transfer/sticker: follows curves (breasts, shoulders, butt) without stretching.")]
         Conform = 2,
+        [Tooltip("Follows a path you click on the body, e.g. a snake from the ankle winding up around the body to the neck. The image's bottom is at the first point, its top at the last.")]
+        Path = 3,
     }
 
     public enum GlowArea
@@ -163,6 +165,8 @@ namespace InkLink
         public bool keepWrapping = true;
         [Tooltip("Wrap shape only: the image goes exactly once all the way round at every height, so a limb that gets thicker (thigh near the hip, calf) has no gap. The width then only matters for the auto height.")]
         public bool fillAround = false;
+        [Tooltip("Path shape: the points of the path on the body, in order (stored relative to the avatar).")]
+        public List<Vector3> pathPoints = new List<Vector3>();
 
         [Tooltip("Only paint skin that moves with this body part (and its neighbours). Stops a leg tattoo leaking onto the other leg or the hands.")]
         public bool limitToBodyPart = true;
@@ -225,6 +229,7 @@ namespace InkLink
         {
             var c = (InkLayer)MemberwiseClone();
             c.glowPickedColours = new List<Color>(glowPickedColours ?? new List<Color>());
+            c.pathPoints = new List<Vector3>(pathPoints ?? new List<Vector3>());
             c.moreGlows = (moreGlows ?? new List<GlowEffect>()).Where(g => g != null).Select(g => g.Clone()).ToList();
             return c;
         }

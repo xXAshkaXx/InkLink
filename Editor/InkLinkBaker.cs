@@ -11,7 +11,7 @@ namespace InkLink
     /// The mesh is drawn in UV space, but every pixel knows where it sits on the body in 3D,
     /// so seams, mirrored islands and wrap-around limbs are handled by geometry, not guesswork.
     /// </summary>
-    public sealed class InkLinkBaker : IDisposable
+    public sealed partial class InkLinkBaker : IDisposable
     {
         public readonly Animator avatar;
         public readonly SkinnedMeshRenderer renderer;
@@ -411,8 +411,9 @@ namespace InkLink
                 _mat.SetVector("_Axis", f.axis * f.upSign);
                 _mat.SetVector("_Fwd", f.fwd);
                 _mat.SetVector("_Side", f.side);
-                _mat.SetFloat("_Mode", (float)l.mode);
+                _mat.SetFloat("_Mode", l.mode == InkShape.Path ? 2f : (float)l.mode);   // Path = precomputed sticker coords like Conform
                 if (l.mode == InkShape.Conform) _mesh.SetUVs(1, Conform(l, f, _mesh.colors32));
+                if (l.mode == InkShape.Path) _mesh.SetUVs(1, PathCoords(l));
                 // "along" is measured from the bone start; the shader axis is flipped for legs
                 _mat.SetFloat("_Center", l.along * f.length * f.upSign);
                 _mat.SetFloat("_Angle", l.around * Mathf.Deg2Rad);
@@ -424,13 +425,13 @@ namespace InkLink
                 // the bone mask already keeps the tattoo on this body part; the distance limit is only a safety net
                 // for "Only this body part" = off (stops a leg tattoo jumping onto the other leg)
                 _mat.SetFloat("_MaxRadius", l.limitToBodyPart ? 10f : Mathf.Max(radius * 2.5f, 0.04f));
-                _mat.SetFloat("_UseMask", l.limitToBodyPart ? 1 : 0);
+                _mat.SetFloat("_UseMask", l.limitToBodyPart && l.mode != InkShape.Path ? 1 : 0);
                 _mat.SetFloat("_SkipBreasts", l.skipBreasts ? 1 : 0);
                 var hips = avatar.GetBoneTransform(HumanBodyBones.Hips);
                 string bn = l.bone.ToString();
                 _mat.SetVector("_MidPoint", hips ? hips.position : avatar.transform.position);
                 _mat.SetVector("_MidNormal", avatar.transform.right);
-                _mat.SetFloat("_MidSide", !l.stopAtCentre ? 0f : bn.StartsWith("Left") ? -1f : bn.StartsWith("Right") ? 1f : 0f);
+                _mat.SetFloat("_MidSide", !l.stopAtCentre || l.mode == InkShape.Path ? 0f : bn.StartsWith("Left") ? -1f : bn.StartsWith("Right") ? 1f : 0f);
                 _mat.SetFloat("_FlipX", l.mirror ? 1 : 0);
                 _mat.SetFloat("_Opacity", l.opacity);
                 _mat.SetFloat("_Brightness", l.brightness);
@@ -664,7 +665,8 @@ namespace InkLink
             Vector3 midP = hips ? hips.position : avatar.transform.position, midN = avatar.transform.right;
             string bn = l.bone.ToString();
             float midSide = !l.stopAtCentre ? 0f : bn.StartsWith("Left") ? -1f : bn.StartsWith("Right") ? 1f : 0f;
-            List<Vector4> dem = l.mode == InkShape.Conform ? Conform(l, f, mask) : null;
+            List<Vector4> dem = l.mode == InkShape.Conform ? Conform(l, f, mask) : l.mode == InkShape.Path ? PathCoords(l) : null;
+            bool path = l.mode == InkShape.Path;
             float rs = Mathf.Sin(l.rotation * Mathf.Deg2Rad), rc = Mathf.Cos(l.rotation * Mathf.Deg2Rad);
             float W = Mathf.Max(l.WidthMeters, 1e-5f), H = Mathf.Max(l.HeightMeters, 1e-5f);
 
@@ -673,16 +675,16 @@ namespace InkLink
             _wrapX = l.mode == InkShape.Wrap ? new float[_verts.Length] : null;
             for (int i = 0; i < _verts.Length; i++)
             {
-                if (l.limitToBodyPart && mask[i].r < 128) continue;
+                if (l.limitToBodyPart && !path && mask[i].r < 128) continue;
                 if (l.skipBreasts && mask[i].g >= 100) continue;
                 var q = _verts[i] - f.origin;
                 float along = Vector3.Dot(q, axisU);
                 var r = q - along * axisU;
                 float radial = r.magnitude;
-                if (radial > maxR) continue;
-                if (midSide != 0 && midSide * Vector3.Dot(_verts[i] - midP, midN) < 0) continue;
+                if (radial > maxR && !path) continue;
+                if (midSide != 0 && !path && midSide * Vector3.Dot(_verts[i] - midP, midN) < 0) continue;
                 Vector2 p;
-                if (l.mode == InkShape.Conform)
+                if (l.mode == InkShape.Conform || path)
                 {
                     if (dem[i].w < 0.5f) continue;
                     p = new Vector2(dem[i].x, dem[i].y);
