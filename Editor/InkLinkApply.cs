@@ -240,6 +240,50 @@ namespace InkLink
 #endif
         }
 
+        /// <summary>
+        /// The avatar's own toggles (socks, pants...) often animate body blendshapes (e.g. a "squish" under stockings).
+        /// Those animations only target the body, so the tattoo layer would stay put and the moved skin would cover it.
+        /// A VRCFury "Blendshape Link" makes every tattoo object follow all body blendshapes, animated ones included.
+        /// VRCFury's model classes are internal, so this goes through reflection; without VRCFury it just does nothing.
+        /// </summary>
+        static void LinkBlendshapes(GameObject root, SkinnedMeshRenderer body, List<SkinnedMeshRenderer> skins)
+        {
+            if (skins.Count == 0 || !body) return;
+            try
+            {
+                var asm = System.AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "VRCFury");
+                var vfType = asm?.GetType("VF.Model.VRCFury");
+                var linkType = asm?.GetType("VF.Model.Feature.BlendShapeLink");
+                var skinType = asm?.GetType("VF.Model.Feature.BlendShapeLink+LinkSkin");
+                if (vfType == null || linkType == null || skinType == null) return;
+                const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                var link = System.Activator.CreateInstance(linkType, true);
+                var list = (System.Collections.IList)linkType.GetField("linkSkins", F).GetValue(link);
+                foreach (var smr in skins)
+                {
+                    var ls = System.Activator.CreateInstance(skinType, true);
+                    skinType.GetField("renderer", F).SetValue(ls, smr);
+                    list.Add(ls);
+                }
+                linkType.GetField("baseObj", F).SetValue(link, body.name);
+                linkType.GetField("includeAll", F).SetValue(link, true);
+                // mark as up to date, or VRCFury's upgrade step would rebuild linkSkins from the old (empty) list
+                int latest = (int)linkType.GetMethod("GetLatestVersion", F).Invoke(link, null);
+                for (var t = linkType; t != null; t = t.BaseType)
+                {
+                    var vf = t.GetField("version", F);
+                    if (vf != null) { vf.SetValue(link, latest); break; }
+                }
+                var comp = root.AddComponent(vfType);
+                vfType.GetField("content", F).SetValue(comp, link);
+                EditorUtility.SetDirty(comp);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("InkLink: could not link the tattoo layer to the body's blendshapes (VRCFury Blendshape Link): " + e.Message);
+            }
+        }
+
         /// <summary>How many picked glow colours the tattoo layer shader takes.</summary>
         public const int MaxGlowColours = 8;
 
@@ -275,6 +319,7 @@ namespace InkLink
             GameObject root = null;
             var usedNames = new HashSet<string>();
             int index = 0;
+            var layerSkins = new List<SkinnedMeshRenderer>();
             foreach (var l in project.layers)
             {
                 index++;
@@ -330,7 +375,9 @@ namespace InkLink
                 for (int i = 0; i < mesh.blendShapeCount && i < body.sharedMesh.blendShapeCount; i++)
                     smr.SetBlendShapeWeight(i, body.GetBlendShapeWeight(i));
                 if (project.menuToggles) AddMenuToggles(root, go, smr, avatar, l, name, project.menuFolder, folder);
+                layerSkins.Add(smr);
             }
+            if (root) LinkBlendshapes(root, body, layerSkins);
             EditorUtility.SetDirty(project);
             AssetDatabase.SaveAssets();
         }
