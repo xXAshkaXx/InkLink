@@ -128,6 +128,16 @@ namespace InkLink
                 c.tan[i] = t;
                 c.side[i] = Vector3.Cross(n, t).normalized;   // the viewer's right, looking at the skin with the path going up
             }
+            // vertex normals are noisy: average the frame along the curve so the strip's edges run smoothly
+            var sideS = new Vector3[m];
+            for (int i = 0; i < m; i++)
+            {
+                Vector3 acc = Vector3.zero;
+                for (int j = Mathf.Max(0, i - 8); j <= Mathf.Min(m - 1, i + 8); j++) acc += c.side[j];
+                var sd = acc - c.tan[i] * Vector3.Dot(acc, c.tan[i]);
+                sideS[i] = sd.sqrMagnitude > 1e-10f ? sd.normalized : c.side[i];
+            }
+            c.side = sideS;
             return c;
         }
 
@@ -252,6 +262,7 @@ namespace InkLink
                 // across: straight distance from the curve, measured square to it (smooth, unlike hops along mesh edges)
                 var lat = r - c.tan[k] * Vector3.Dot(r, c.tan[k]);
                 float x = (Vector3.Dot(r, c.side[k]) >= 0 ? 1 : -1) * lat.magnitude;
+                if (Mathf.Abs(x) > l.WidthMeters * 0.5f + 0.006f) continue;   // outside the strip (also keeps it off nearby skin, e.g. the other leg)
                 float from = l.pathOwner != null ? l.pathFrom : 0f, to = l.pathOwner != null ? l.pathTo : L;
                 float v = l.pathRepeat ? (s - from) / H : (s - from) / Mathf.Max(to - from, 1e-4f);
                 xy[i] = new Vector2(x, (v - 0.5f) * H);

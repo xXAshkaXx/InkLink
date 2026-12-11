@@ -553,6 +553,8 @@ namespace InkLink
                     }
                     if (!hit) continue;                                                // nowhere near the image
                     if (!seam && (maxX - minX > 0.5f || maxY - minY > 0.5f)) continue;   // degenerate
+                    // path: a triangle whose corners belong to far-apart parts of the path would squeeze the whole image into a thin line
+                    if (l.mode == InkShape.Path && (maxY - minY) * l.HeightMeters > 0.03f) continue;
                     var tuv = new[] { ua, ub, uc }; int corner = 0;
                     foreach (int vi in new[] { a, b, c })
                     {
