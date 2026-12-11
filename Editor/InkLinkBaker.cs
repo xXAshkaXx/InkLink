@@ -555,7 +555,12 @@ namespace InkLink
                     if (!hit) continue;                                                // nowhere near the image
                     if (!seam && (maxX - minX > 0.5f || maxY - minY > 0.5f)) continue;   // degenerate
                     // path: a triangle whose corners belong to far-apart parts of the path would squeeze the whole image into a thin line
-                    if (l.mode == InkShape.Path && (maxY - minY) * l.HeightMeters > 0.03f) continue;
+                    if (l.mode == InkShape.Path)
+                    {
+                        Vector3 pa = _verts[a], pb = _verts[b], pc = _verts[c];
+                        float edge = Mathf.Max((pa - pb).magnitude, Mathf.Max((pb - pc).magnitude, (pc - pa).magnitude));
+                        if ((maxY - minY) * l.HeightMeters > edge * 1.5f + 0.01f) continue;   // corners far apart along the path, close on the skin
+                    }
                     var tuv = new[] { ua, ub, uc }; int corner = 0;
                     foreach (int vi in new[] { a, b, c })
                     {

@@ -226,7 +226,7 @@ namespace InkLink
             if (c.pos == null || c.pos.Length < 2) return outp;
             int n = _wpos.Length, m = c.pos.Length;
             float L = Mathf.Max(c.Length, 1e-4f), H = Mathf.Max(l.HeightMeters, 1e-5f);
-            float maxDist = l.WidthMeters * 0.5f * 1.15f + 0.01f;
+            float maxDist = l.WidthMeters * 0.5f + 0.05f;   // generous: big triangles (knees, low-poly parts) must keep all corners
 
             // multi-source Dijkstra from the curve: every vertex learns how far it is from the curve (over the skin) and which sample is nearest
             var dist = new float[n]; var lab = new int[n]; var done = new bool[n];
@@ -268,7 +268,7 @@ namespace InkLink
                 // across: straight distance from the curve, measured square to it (smooth, unlike hops along mesh edges)
                 var lat = r - c.tan[k] * Vector3.Dot(r, c.tan[k]);
                 float x = (Vector3.Dot(r, c.side[k]) >= 0 ? 1 : -1) * lat.magnitude;
-                if (Mathf.Abs(x) > l.WidthMeters * 0.5f + 0.006f) continue;   // outside the strip (also keeps it off nearby skin, e.g. the other leg)
+                if (Mathf.Abs(x) > l.WidthMeters * 0.5f + 0.05f) continue;   // far outside the strip (keeps it off nearby skin, e.g. the other leg)
                 float from = l.pathOwner != null ? l.pathFrom : 0f, to = l.pathOwner != null ? l.pathTo : L;
                 float v = l.pathRepeat ? (s - from) / H : (s - from) / Mathf.Max(to - from, 1e-4f);
                 xy[i] = new Vector2(x, (v - 0.5f) * H);
