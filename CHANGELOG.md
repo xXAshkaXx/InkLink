@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-12-11)
 - **New shape: Path** 🐍: click points on the body in the Scene view (ankle → leg → hips → around the belly → chest → neck) and the tattoo follows that path over the skin, across body parts. Bottom of the image at the first point, top at the last; Width = how wide the strip is. Drag points to move them, Ctrl+click to delete, Reverse / Remove last / Clear. Made for snakes, dragons, vines and chains winding round the whole body. **Repeat the image along the path** (on by default): a short seamless piece (snake scales, chain links) repeats over the whole length, no super-long image needed. Optional **Start image (tail)** and **End image (head)** so one snake has a tail, a long body and a head. **Smoothness** turns your clicks into round curves; the strip's edges follow the curve cleanly.
 - Glow AudioLink settings closer to Poiyomi: **Sensitivity** (boost/calm the world's music, fixes "it barely blinks" in quiet worlds), **Speed follows music (Chrono)** (waves/sparkle/radar/breathe race with the band, stop or step back on the beat), and **Brightness Min (quiet) / Max (on the beat)**.
 - AI Designer: **What should it NOT have?** is now right under the description (was hidden in Advanced), e.g. "skulls, blood, text".

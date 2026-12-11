@@ -81,7 +81,7 @@ Every setting has a **↺** button that resets it to its default.
 | Setting | What it does |
 |---|---|
 | **Body part** | Where on the body. Torso spots (*Chest (front)*, *Upper back*, *Belly*, *Lower back*, *Hips*, *Sides*…) also set the right side of the body for you. Arms, legs, hands, feet, neck and head are listed by name. |
-| **Shape** | **Wrap**: around a limb or the torso like a bottle label. **Flat**: straight projection from one direction. **Conform**: unfolds over the skin like a real transfer, with no stretching on curves (breasts, shoulders, butt, back). |
+| **Shape** | **Wrap**: around a limb or the torso like a bottle label. **Flat**: straight projection from one direction. **Conform**: unfolds over the skin like a real transfer, with no stretching on curves (breasts, shoulders, butt, back). **Path**: click points on the body and the tattoo follows them over the skin across body parts, e.g. a snake from the ankle winding up to the neck (optional tail/head images, repeat or stretch, Smoothness, move the whole path). |
 | **Along** | Position along the body part, in bone lengths: 0 = start (shoulder, hip, waist), 1 = end (elbow, knee, chest). |
 | **Around** | 0° = front, 90° = avatar's right, 180° = back, −90° = left. |
 | **Left / right**, **Up / down** | Slide the tattoo on the skin in centimeters. Use *Up / down* for big pieces that must reach far (e.g. a belly piece down to the feet). |
