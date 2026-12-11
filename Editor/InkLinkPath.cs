@@ -150,7 +150,7 @@ namespace InkLink
                 c.vert[i] = NearestWelded(c.pos[i]);
                 if (i > 0) c.arc[i] = c.arc[i - 1] + (c.pos[i] - c.pos[i - 1]).magnitude;
                 var t = c.pos[Mathf.Min(m - 1, i + 2)] - c.pos[Mathf.Max(0, i - 2)];
-                var n = _wnrm[c.vert[i]];
+                var n = AreaNormal(c.pos[i], 0.035f);   // averaged over the area: in a crease both walls count, so it points out of the crease
                 t = Vector3.ProjectOnPlane(t, n).normalized;
                 c.tan[i] = t;
                 c.side[i] = Vector3.Cross(n, t).normalized;   // the viewer's right, looking at the skin with the path going up
@@ -166,6 +166,21 @@ namespace InkLink
             }
             c.side = sideS;
             return c;
+        }
+
+        /// <summary>Average skin normal within `radius` of p (from the spatial grid).</summary>
+        Vector3 AreaNormal(Vector3 p, float radius)
+        {
+            NearestWelded(p);   // makes sure the grid exists
+            var c = CellOf(p); int r = Mathf.CeilToInt(radius / Cell);
+            Vector3 sum = Vector3.zero; float r2 = radius * radius;
+            for (int x = -r; x <= r; x++) for (int y = -r; y <= r; y++) for (int z = -r; z <= r; z++)
+            {
+                if (!_grid.TryGetValue(new Vector3Int(c.x + x, c.y + y, c.z + z), out var list)) continue;
+                foreach (int i in list) if ((_wpos[i] - p).sqrMagnitude <= r2) sum += _wnrm[i];
+            }
+            if (sum.sqrMagnitude < 1e-8f) { int v = NearestWelded(p); return v >= 0 ? _wnrm[v] : Vector3.up; }
+            return sum.normalized;
         }
 
         /// <summary>Smoothing lifts the curve off hollow areas (neck, armpit, waist): put every point back on the skin.</summary>
@@ -313,7 +328,7 @@ namespace InkLink
                 if (dist[i] > Mathf.Abs(x) * 2.5f + 0.04f) continue;   // lenient: creases (cleavage, between the buttocks) must still get ink; the facing test below handles the other thigh
                 // skin on the far side of a limb/body (deep under the curve's surface), not next to it
                 var nrmK = Vector3.Cross(c.tan[k], c.side[k]).normalized;
-                if (Vector3.Dot(_wnrm[i], nrmK) < -0.3f) continue;   // faces away from the path's skin (back of the leg, the other thigh) - bulges like breasts still face the same way   // far outside the strip (keeps it off nearby skin, e.g. the other leg)
+                if (Vector3.Dot(_wnrm[i], nrmK) < -0.55f) continue;   // faces away from the path's skin (back of the leg, the other thigh) - bulges like breasts still face the same way   // far outside the strip (keeps it off nearby skin, e.g. the other leg)
                 float from = l.pathOwner != null ? l.pathFrom : 0f, to = l.pathOwner != null ? l.pathTo : L;
                 float v = l.pathRepeat ? (s - from) / H : (s - from) / Mathf.Max(to - from, 1e-4f);
                 xy[i] = new Vector2(x, (v - 0.5f) * H);
