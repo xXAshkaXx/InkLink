@@ -227,16 +227,15 @@ namespace InkLink
         [Tooltip("More glow effects on the same tattoo, each with its own colours, motion and speed.")]
         public List<GlowEffect> moreGlows = new List<GlowEffect>();
 
-        float ScaleUsed => mode == InkShape.Path ? 1f : scale;   // a Path's Width is its real width (Scale would make a 1 m wide snake)
-        public float WidthMeters => widthCm / 100f * ScaleUsed;
+        public float WidthMeters => widthCm / 100f * scale;
 
         public float HeightMeters
         {
             get
             {
-                if (heightCm > 0.01f) return heightCm / 100f * ScaleUsed;
+                if (heightCm > 0.01f) return heightCm / 100f * scale;
                 float aspect = image ? (float)image.height / Mathf.Max(1, image.width) : 1f;
-                return widthCm / 100f * aspect * ScaleUsed;
+                return widthCm / 100f * aspect * scale;
             }
         }
 
