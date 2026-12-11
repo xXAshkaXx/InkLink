@@ -390,7 +390,12 @@ namespace InkLink
                 DrawCopyToOtherSide(el);
                 Prop(el, "mode", "Shape");
                 bool isPath = (InkShape)el.FindPropertyRelative("mode").enumValueIndex == InkShape.Path;
-                if (isPath) DrawPathTools(el);
+                if (isPath)
+                {
+                    DrawPathTools(el);
+                    Prop(el, "sidewaysCm", "Move whole path left / right (cm)");
+                    Prop(el, "upDownCm", "Move whole path up / down (cm)");
+                }
                 else
                 {
                     if (drawingPath) { drawingPath = false; SceneView.RepaintAll(); }
@@ -1008,7 +1013,7 @@ namespace InkLink
                 if (EditorGUI.EndChangeCheck())
                 {
                     var ray = HandleUtility.GUIPointToWorldRay(HandleUtility.WorldToGUIPoint(np));
-                    if (baker.RaycastBody(ray, out var hit)) { int k = i; var local = avatar.transform.InverseTransformPoint(hit); EditPath(p => p[k] = local); }
+                    if (baker.RaycastBody(ray, out var hit)) { int k = i; var local = avatar.transform.InverseTransformPoint(hit - baker.PathOffset(l)); EditPath(p => p[k] = local); }
                 }
                 Handles.Label(pts[i] + Vector3.up * size * 2f, i == 0 ? "start" : i == pts.Count - 1 ? $"{i + 1} end" : (i + 1).ToString());
             }
@@ -1021,7 +1026,7 @@ namespace InkLink
                 var ray = HandleUtility.GUIPointToWorldRay(e.mousePosition);
                 if (baker.RaycastBody(ray, out var hit))
                 {
-                    var local = avatar.transform.InverseTransformPoint(hit);
+                    var local = avatar.transform.InverseTransformPoint(hit - baker.PathOffset(l));
                     EditPath(p => p.Add(local));
                 }
                 e.Use();

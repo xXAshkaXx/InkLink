@@ -161,9 +161,14 @@ namespace InkLink
         {
             var w = new List<Vector3>();
             if (l.pathPoints == null) return w;
-            foreach (var p in l.pathPoints) w.Add(avatar.transform.TransformPoint(p));
+            var off = PathOffset(l);
+            foreach (var p in l.pathPoints) w.Add(avatar.transform.TransformPoint(p) + off);
             return w;
         }
+
+        /// <summary>Left/right + up/down shift of the whole path (world, meters); the points snap back onto the skin.</summary>
+        public Vector3 PathOffset(InkLayer l) =>
+            avatar.transform.right * (l.sidewaysCm / 100f) + avatar.transform.up * (l.upDownCm / 100f);
 
         string _pathKey; PathCurve _pathCache;
         public PathCurve PathFor(InkLayer l)
@@ -171,6 +176,7 @@ namespace InkLink
             var sb = new System.Text.StringBuilder();
             if (l.pathPoints != null) foreach (var p in l.pathPoints) sb.Append(p.ToString("F4"));
             sb.Append(avatar.transform.localToWorldMatrix.ToString());
+            sb.Append(l.sidewaysCm.ToString("F2")).Append(l.upDownCm.ToString("F2"));
             string key;
             sb.Append(l.pathSmooth.ToString("F3"));
             key = sb.ToString();
