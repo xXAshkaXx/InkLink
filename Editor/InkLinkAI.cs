@@ -547,9 +547,11 @@ namespace InkLink
             for (int i = 0; i < px.Length; i++)
             {
                 var c = px[i];
+                if (c.a == 0) continue;                       // already transparent: stays so (it isn't black ink)
                 float r = c.r / 255f, g = c.g / 255f, b = c.b / 255f;
                 float a = 1f - Mathf.Min(r, Mathf.Min(g, b));
                 a = Mathf.Clamp01((a - 0.04f) / 0.96f);       // paper is never perfectly white
+                a *= c.a / 255f;                              // keep the image's own transparency
                 if (a <= 0.001f) { px[i] = new Color32(0, 0, 0, 0); continue; }
                 float k = 1f - a;
                 px[i] = new Color32(
