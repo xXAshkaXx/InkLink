@@ -158,21 +158,30 @@ namespace InkLink
             if (!mesh || mesh.blendShapeCount == 0) return;
             var nrm = mesh.normals;
             var dv = new Vector3[mesh.vertexCount];
+            // which vertices are skin (the tattooed material slots): a shape that mostly moves skin is a body
+            // "shrink / compression under clothes" shape (e.g. Godfall "Leggings Comp") -> switch it OFF, don't max it
+            var skin = new bool[mesh.vertexCount];
+            if (project)
+                foreach (int slot in new[] { project.materialSlot }.Concat(project.extraSlots ?? new List<int>()))
+                    if (slot >= 0 && slot < mesh.subMeshCount)
+                        foreach (int t in mesh.GetTriangles(slot)) skin[t] = true;
             for (int i = 0; i < mesh.blendShapeCount; i++)
             {
                 if (!IsClothShape(mesh.GetBlendShapeName(i))) continue;
                 int last = mesh.GetBlendShapeFrameCount(i) - 1;
                 if (last < 0) continue;
                 mesh.GetBlendShapeFrameVertices(i, last, dv, null, null);
-                double inward = 0; int moved = 0;
+                double inward = 0; int moved = 0, skinMoved = 0;
                 for (int v = 0; v < dv.Length && v < nrm.Length; v++)
                 {
                     if (dv[v].sqrMagnitude < 1e-12f) continue;
+                    if (skin[v]) { skinMoved++; continue; }
                     inward += Vector3.Dot(dv[v], nrm[v]); moved++;
                 }
-                if (moved == 0) continue;
+                if (moved == 0 && skinMoved == 0) continue;
                 float full = mesh.GetBlendShapeFrameWeight(i, last);
-                float hide = inward < 0 ? full : 0f;          // the shape pushes the clothing into the body -> full weight hides it
+                float hide = skinMoved > moved ? 0f              // body shrink shape: the whole skin should show
+                           : inward < 0 ? full : 0f;          // the shape pushes the clothing into the body -> full weight hides it
                 float now = body.GetBlendShapeWeight(i);
                 if (Mathf.Approximately(now, hide)) continue;
                 shapeBackup[i] = now;
