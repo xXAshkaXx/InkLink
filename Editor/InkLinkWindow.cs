@@ -114,8 +114,10 @@ namespace InkLink
             foreach (var r in hidden) if (r) r.forceRenderingOff = false;
             hidden.Clear();
             RestoreClothShapes();
+            RestoreDissolvedTiles();
             bodyOnly = on && avatar && body;
             if (!bodyOnly) { SceneView.RepaintAll(); dirty = true; return; }
+            HideDissolvedTiles();
             foreach (var r in avatar.GetComponentsInChildren<Renderer>(false))
                 if (r != body && r != previewSmr && !IsTattooLayer(r) && !r.forceRenderingOff)
                 {
@@ -162,7 +164,7 @@ namespace InkLink
         void HideClothShapes()
         {
             var mesh = body ? body.sharedMesh : null;
-            if (!mesh || mesh.blendShapeCount == 0) { HideDissolvedTiles(); shapeBackupRenderer = tileBackup.Count > 0 ? body : null; return; }
+            if (!mesh || mesh.blendShapeCount == 0) return;
             var nrm = mesh.normals;
             var dv = new Vector3[mesh.vertexCount];
             // which vertices are skin (the tattooed material slots): a shape that mostly moves skin is a body
@@ -194,13 +196,16 @@ namespace InkLink
                 shapeBackup[i] = now;
                 body.SetBlendShapeWeight(i, hide);
             }
-            HideDissolvedTiles();
-            shapeBackupRenderer = shapeBackup.Count > 0 || tileBackup.Count > 0 ? body : null;
+            shapeBackupRenderer = shapeBackup.Count > 0 ? body : null;
         }
 
         // ---- Poiyomi "UV Tile Dissolve" / "UV Tile Discard": avatars (e.g. Godfall) cut away the skin under socks/boots;
         //      in game the clothing toggles animate the tiles back, in the editor they stay cut -> show them while clothes are hidden
-        readonly List<(Material mat, string prop, float value)> tileBackup = new List<(Material, string, float)>();
+        // NOTE: done with a MaterialPropertyBlock on the body renderer, never on the material asset itself:
+        //       a Ctrl+S / SaveAssets while clothes are hidden must not write the cleared tiles into the material (0.8.4 bug)
+        readonly List<(int index, Material mat, string prop, float value)> tileBackup = new List<(int, Material, string, float)>();
+        readonly HashSet<(int, string)> tilesShown = new HashSet<(int, string)>();
+        SkinnedMeshRenderer tileRenderer;
         static readonly string[] TileProps = BuildTileProps();
         static string[] BuildTileProps()
         {
@@ -210,19 +215,42 @@ namespace InkLink
         }
         void HideDissolvedTiles()
         {
+            RestoreDissolvedTiles();
             if (!body) return;
-            foreach (var m in body.sharedMaterials.Distinct())
+            var mats = body.sharedMaterials;
+            for (int i = 0; i < mats.Length; i++)
             {
+                var m = mats[i];
                 if (!m) continue;
                 foreach (var prop in TileProps)
                 {
                     if (!m.HasProperty(prop)) continue;
                     float v = m.GetFloat(prop);
                     if (v == 0f) continue;
-                    tileBackup.Add((m, prop, v));
-                    if (!EditorPrefs.GetBool(TileKey(m, prop), false)) m.SetFloat(prop, 0f);   // ticked "keep cut" (e.g. fur parts) stays as it was
+                    tileBackup.Add((i, m, prop, v));
+                    if (!EditorPrefs.GetBool(TileKey(m, prop), false)) tilesShown.Add((i, prop));   // ticked "keep cut" (e.g. fur parts) stays as it was
                 }
             }
+            tileRenderer = tileBackup.Count > 0 ? body : null;
+            ApplyTileBlocks();
+        }
+        void ApplyTileBlocks()
+        {
+            if (!tileRenderer) return;
+            var block = new MaterialPropertyBlock();
+            foreach (var idx in tileBackup.Select(t => t.index).Distinct())
+            {
+                tileRenderer.GetPropertyBlock(block, idx);   // keep the live preview's texture in the same block
+                AddTiles(block, idx);
+                tileRenderer.SetPropertyBlock(block, idx);
+            }
+            SceneView.RepaintAll();
+        }
+        /// <summary>Puts the tile overrides into a property block (also used by the live preview, which owns the skin slot's block).</summary>
+        void AddTiles(MaterialPropertyBlock block, int idx, bool restore = false)
+        {
+            foreach (var t in tileBackup)
+                if (t.index == idx) block.SetFloat(t.prop, !restore && tilesShown.Contains((t.index, t.prop)) ? 0f : t.value);
         }
         string TileKey(Material m, string prop) => "InkLink.KeepTileCut." + (avatar ? avatar.name : "") + "/" + m.name + "/" + prop;
         static string TileLabel(string prop)
@@ -234,28 +262,37 @@ namespace InkLink
         void DrawTileList()
         {
             if (tileBackup.Count == 0) return;
-            showTileList = EditorGUILayout.Foldout(showTileList, new GUIContent($"Cut-away skin ({tileBackup.Count(t => t.mat && t.mat.GetFloat(t.prop) == 0f)}/{tileBackup.Count} shown)",
+            showTileList = EditorGUILayout.Foldout(showTileList, new GUIContent($"Cut-away skin ({tilesShown.Count}/{tileBackup.Count} shown)",
                 "The material hides these parts with Poiyomi UV tiles (skin under socks/boots, but also alternative parts like fur). " +
-                "Untick the ones you don't want to see while tattooing. Remembered per avatar."), true);
+                "Untick the ones you don't want to see while tattooing. Remembered per avatar. Only the editor view changes - the material is never modified."), true);
             if (!showTileList) return;
             EditorGUI.indentLevel++;
-            foreach (var (mat, prop, value) in tileBackup)
+            foreach (var (index, mat, prop, value) in tileBackup)
             {
                 if (!mat) continue;
-                bool shown = mat.GetFloat(prop) == 0f;
+                bool shown = tilesShown.Contains((index, prop));
                 bool now = EditorGUILayout.ToggleLeft(new GUIContent("Show " + TileLabel(prop), mat.name + " / " + prop), shown);
                 if (now == shown) continue;
-                mat.SetFloat(prop, now ? 0f : value);
-                if (now) EditorPrefs.DeleteKey(TileKey(mat, prop)); else EditorPrefs.SetBool(TileKey(mat, prop), true);
-                SceneView.RepaintAll();
+                if (now) { tilesShown.Add((index, prop)); EditorPrefs.DeleteKey(TileKey(mat, prop)); }
+                else { tilesShown.Remove((index, prop)); EditorPrefs.SetBool(TileKey(mat, prop), true); }
+                ApplyTileBlocks();
             }
             EditorGUI.indentLevel--;
         }
 
         void RestoreDissolvedTiles()
         {
-            foreach (var (mat, prop, value) in tileBackup) if (mat) mat.SetFloat(prop, value);
-            tileBackup.Clear();
+            if (tileRenderer)
+            {
+                var block = new MaterialPropertyBlock();
+                foreach (var idx in tileBackup.Select(t => t.index).Distinct())
+                {
+                    tileRenderer.GetPropertyBlock(block, idx);
+                    AddTiles(block, idx, restore: true);       // back to the material's own values
+                    tileRenderer.SetPropertyBlock(block, idx);
+                }
+            }
+            tileBackup.Clear(); tilesShown.Clear(); tileRenderer = null;
         }
 
         void RestoreClothShapes()
@@ -263,7 +300,6 @@ namespace InkLink
             if (shapeBackupRenderer)
                 foreach (var kv in shapeBackup) shapeBackupRenderer.SetBlendShapeWeight(kv.Key, kv.Value);
             shapeBackup.Clear(); shapeBackupRenderer = null;
-            RestoreDissolvedTiles();
         }
 
         void OnSceneSaving(UnityEngine.SceneManagement.Scene s, string path) { if (shapeBackupRenderer) RestoreClothShapes(); }
@@ -1135,6 +1171,7 @@ namespace InkLink
                     foreach (var prop in project.hiddenProperties)
                         if (project.originalMaterial && project.originalMaterial.HasProperty(prop))
                             mpb.SetTexture(prop, InkLinkApply.LooksLikeNormal(project.originalMaterial, prop) ? FlatNormal : Texture2D.blackTexture);
+                    if (tileRenderer == body) AddTiles(mpb, s);
                     body.SetPropertyBlock(mpb, s);
                 }
                 var sel = project.layers.Count > selectedLayer ? project.layers[selectedLayer] : null;
@@ -1236,6 +1273,7 @@ namespace InkLink
             if (body && project)
                 foreach (int s in InkLinkBaker.SlotsSharing(body, project.materialSlot))
                     body.SetPropertyBlock(new MaterialPropertyBlock(), s);
+            ApplyTileBlocks();
             SceneView.RepaintAll();
         }
 

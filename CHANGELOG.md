@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.6 (2026-12-14)
+- **Fixed (important):** in 0.8.4–0.8.5, saving the project while *Hide clothes* was on could write the revealed UV tiles **into the body material** (parts normally cut away, e.g. fur, would then show in game too). InkLink now never touches the material: the tiles are revealed only in the editor view, through the renderer. If you saved with Hide clothes on in 0.8.4/0.8.5, check your body material's *UV Tile Dissolve / UV Tile Discard* tiles.
+
 ## 0.8.5 (2026-12-14)
 - **Hide clothes → Cut-away skin** list: choose which UV tiles to reveal (e.g. show the legs but keep Godfall's fur parts hidden). Remembered per avatar.
 
