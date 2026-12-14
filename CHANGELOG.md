@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.3 (2026-12-14)
+- Tattoo layer: **Fill all around** no longer leaves a thin gap at the seam where the wrapped image meets itself.
+
 ## 0.6.2 (2026-12-11)
 - Tattoo layer now follows the body's **animated blendshapes** (VRCFury Blendshape Link). Fixes tattoos getting covered by the skin when an outfit toggle (stockings, pants...) squishes or shrinks the body.
 
