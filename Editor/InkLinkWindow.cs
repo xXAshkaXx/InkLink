@@ -218,10 +218,12 @@ namespace InkLink
             RestoreDissolvedTiles();
             if (!body) return;
             var mats = body.sharedMaterials;
+            // only the tattooed skin slots: other slots (e.g. Godfall's furry face vs human head) use tiles to switch looks
+            var skinSlots = project ? new HashSet<int>(new[] { project.materialSlot }.Concat(project.extraSlots ?? new List<int>())) : new HashSet<int> { 0 };
             for (int i = 0; i < mats.Length; i++)
             {
                 var m = mats[i];
-                if (!m) continue;
+                if (!m || !skinSlots.Contains(i)) continue;
                 foreach (var prop in TileProps)
                 {
                     if (!m.HasProperty(prop)) continue;
