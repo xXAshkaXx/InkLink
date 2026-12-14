@@ -351,6 +351,7 @@ namespace InkLink
                 "Hides everything except the body mesh in the Scene view, so you can see tattoos under clothes. Clothes inside the body mesh that have a blendshape (Pants, Jacket, Bikini...) are tucked away too. " +
                 "Only affects the editor view - nothing is saved, clothes come back when you untick this or close the window."), bodyOnly);
             if (EditorGUI.EndChangeCheck()) SetBodyOnly(b);
+            DrawViewButtons();
 
             if (sharedUv > 0.05f)
                 EditorGUILayout.HelpBox($"About {sharedUv:P0} of this body part's texture is shared with the other side (mirrored UVs). " +
@@ -1277,6 +1278,61 @@ namespace InkLink
             var deps = AssetDatabase.GetDependencies(asset, true).Where(d => !d.EndsWith(".cs") && !d.StartsWith("Packages/")).ToArray();
             AssetDatabase.ExportPackage(deps, outFile, ExportPackageOptions.Default);
             EditorUtility.RevealInFinder(outFile);
+        }
+
+        // ---------------------------------------------------------------- camera jumps
+        void DrawViewButtons()
+        {
+            if (!avatar || !body) return;
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField(new GUIContent("View", "Turns the Scene view camera around the avatar."), GUILayout.Width(40));
+                var t = avatar.transform;
+                if (GUILayout.Button(new GUIContent("Front", "Look at the avatar's front."), EditorStyles.miniButtonLeft)) ViewFrom(t.forward);
+                if (GUILayout.Button(new GUIContent("Back", "Look at the avatar's back."), EditorStyles.miniButtonMid)) ViewFrom(-t.forward);
+                if (GUILayout.Button(new GUIContent("Left", "Look at the avatar's left side."), EditorStyles.miniButtonMid)) ViewFrom(-t.right);
+                if (GUILayout.Button(new GUIContent("Right", "Look at the avatar's right side."), EditorStyles.miniButtonMid)) ViewFrom(t.right);
+                using (new EditorGUI.DisabledScope(!project || project.layers.Count == 0))
+                    if (GUILayout.Button(new GUIContent("🎯 Tattoo", "Jump to the selected tattoo, close up and facing it."), EditorStyles.miniButtonRight)) ViewTattoo();
+            }
+        }
+
+        /// <summary>Camera on the given side of the avatar (world direction from the avatar to the camera), whole body in view.</summary>
+        void ViewFrom(Vector3 side)
+        {
+            var sv = SceneView.lastActiveSceneView;
+            if (!sv) return;
+            var b = body.bounds;
+            sv.LookAt(b.center, Quaternion.LookRotation(-side, avatar.transform.up), Mathf.Max(b.size.y, 0.5f) * 0.6f, sv.orthographic);
+        }
+
+        void ViewTattoo()
+        {
+            var sv = SceneView.lastActiveSceneView;
+            if (!sv || !project || project.layers.Count == 0) return;
+            var l = project.layers[Mathf.Clamp(selectedLayer, 0, project.layers.Count - 1)];
+            Vector3 pos, nrm; float size;
+            if (l.mode == InkShape.Path)
+            {
+                if (l.pathPoints == null || l.pathPoints.Count == 0) { ViewFrom(avatar.transform.forward); return; }
+                var pts = l.pathPoints.Select(p => avatar.transform.TransformPoint(p)).ToList();
+                var bb = new Bounds(pts[0], Vector3.zero);
+                foreach (var p in pts) bb.Encapsulate(p);
+                pos = bb.center;
+                // face the side of the body the path is on (from the body's centre line out to the path)
+                var c = body.bounds.center; var o = pos - c; o.y = 0;
+                nrm = o.sqrMagnitude > 1e-6f ? o.normalized : avatar.transform.forward;
+                size = Mathf.Max(bb.size.magnitude * 0.6f, 0.15f);
+            }
+            else
+            {
+                if (baker == null || !avatar.GetBoneTransform(l.bone)) { ViewFrom(avatar.transform.forward); return; }
+                var f = baker.GetFrame(l.bone);
+                float r = baker.Radius(l, f);
+                TattooCentre(l, f, r, out pos, out nrm);
+                size = Mathf.Max(Mathf.Max(l.WidthMeters, l.HeightMeters) * 1.2f, 0.08f);
+            }
+            sv.LookAt(pos, Quaternion.LookRotation(-nrm, avatar.transform.up), size, sv.orthographic);
         }
 
         // ---------------------------------------------------------------- scene view helpers
