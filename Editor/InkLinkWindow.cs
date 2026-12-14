@@ -117,10 +117,24 @@ namespace InkLink
             bodyOnly = on && avatar && body;
             if (!bodyOnly) { SceneView.RepaintAll(); dirty = true; return; }
             foreach (var r in avatar.GetComponentsInChildren<Renderer>(false))
-                if (r != body && r != previewSmr && !IsTattooLayer(r) && !r.forceRenderingOff) { r.forceRenderingOff = true; hidden.Add(r); }
+                if (r != body && r != previewSmr && !IsTattooLayer(r) && !IsSkinPart(r) && !r.forceRenderingOff) { r.forceRenderingOff = true; hidden.Add(r); }
             HideClothShapes();
             dirty = true;
             SceneView.RepaintAll();
+        }
+
+        // body parts that are separate meshes (legs, feet, hands, head, genitals...) are skin, not clothes: keep them
+        static readonly string[] SkinPartWords = { "body", "skin", "leg", "legs", "foot", "feet", "hand", "hands", "arm", "arms", "head", "face",
+            "torso", "nipple", "nipples", "genital", "genitals", "ear", "ears", "tail", "toe", "toes", "finger", "fingers" };
+        bool IsSkinPart(Renderer r)
+        {
+            // shares a material (or the skin texture) with the body's skin
+            var skin = project ? project.originalMaterial : null;
+            var skinTex = skin ? skin.mainTexture : null;
+            foreach (var m in r.sharedMaterials)
+                if (m && (m == skin || (project && m == project.outputMaterial) || (skinTex && m.mainTexture == skinTex))) return true;
+            var tokens = System.Text.RegularExpressions.Regex.Split(r.name.ToLowerInvariant(), "[^a-z]+");
+            return tokens.Any(t => SkinPartWords.Contains(t)) && !tokens.Any(t => ClothWords.Contains(t));
         }
 
         // ---- clothes that are part of the body mesh and switched by blendshapes (e.g. Reina: "Pants", "Jacket", "Bikini") ----
