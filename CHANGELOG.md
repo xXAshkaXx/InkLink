@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.1 (2026-12-14)
+- Fixed: tattoos didn't show on a **face / head** whose material is drawn later than the skin (e.g. Reina's face, render queue 2450): the Tattoo layer is now always drawn after the materials it lies on. Tick the face material under *Also tattoo on* to tattoo it.
+
 ## 0.8.0 (2026-12-14)
 - **🎞 Animated tattoos**: make a tattoo from a **GIF** or a folder of frame images and it plays on the skin (Tattoo layer). *Loop*, *Back and forth* or *Now and then* (random pauses, e.g. eyes that blink or glance aside from time to time), adjustable speed. Glow and AudioLink work on top.
 - **✍ Lettering with real fonts**: a new **Text** tab in the AI Designer makes names and quotes with any installed font or a font file: colour, outline, shadow, letter spacing and an **arc** (bent over a chest piece or like a smile). Always spelled right, transparent background.
