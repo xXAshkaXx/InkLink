@@ -567,11 +567,81 @@ namespace InkLink
                         EditorGUILayout.HelpBox("This avatar has no breast bones (Breast / Boob / Bust), so there is nothing to leave out.", MessageType.Info);
                 }
             }
+            DrawAnimation(el);
             DrawGlow(el);
         }
 
         // ---- glow & AudioLink section
         [SerializeField] bool glowFold = true;
+        [SerializeField] bool animFold;
+
+        void DrawAnimation(SerializedProperty el)
+        {
+            EditorGUILayout.Space(4);
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                bool on = el.FindPropertyRelative("animated").boolValue;
+                animFold = EditorGUILayout.Foldout(animFold, new GUIContent(on ? "🎞 Animation (on)" : "🎞 Animation (GIF)",
+                    "Animated tattoo: eyes that look around and blink, flames, a beating heart... made from a GIF or several images."), true, EditorStyles.foldoutHeader);
+                if (!animFold) return;
+                if (!project.tattooLayer)
+                    EditorGUILayout.HelpBox("Animation needs the Tattoo layer output (tick \"Tattoo layer (sharpest)\"). Painted into the skin, only the first frame is shown.", MessageType.Warning);
+                bool white = EditorPrefs.GetBool("InkLink.AnimRemoveWhite", false);
+                bool nw = EditorGUILayout.ToggleLeft(new GUIContent("Remove white background", "Turns white into transparency (for GIFs drawn on white)."), white);
+                if (nw != white) EditorPrefs.SetBool("InkLink.AnimRemoveWhite", nw);
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    if (GUILayout.Button(new GUIContent("Make from GIF…", "Pick a .gif file: its frames become this tattoo's animation."))) MakeAnimation(true, nw);
+                    if (GUILayout.Button(new GUIContent("Make from selected images", "Select several images in the Project window (frame order = name order), then click."))) MakeAnimation(false, nw);
+                }
+                if (!on) { EditorGUILayout.LabelField("Tip: GIFs of eyes, fire, hearts... from giphy.com / tenor.com work great.", EditorStyles.wordWrappedMiniLabel); return; }
+                EditorGUILayout.LabelField($"{el.FindPropertyRelative("animFrames").intValue} frames " +
+                    $"({el.FindPropertyRelative("animCols").intValue}×{el.FindPropertyRelative("animRows").intValue} grid)", EditorStyles.miniLabel);
+                Prop(el, "animFps", "Speed (frames/s)");
+                Prop(el, "animMode", "Play");
+                if ((AnimMode)el.FindPropertyRelative("animMode").enumValueIndex == AnimMode.NowAndThen) Prop(el, "animPause", "Pause (s)");
+                if (GUILayout.Button(new GUIContent("Stop animating", "Back to a still image (the grid image stays; you can switch animation on again).")))
+                    EditLayer("InkLink animation off", l => l.animated = false);
+            }
+        }
+
+        void MakeAnimation(bool gif, bool removeWhite)
+        {
+            if (!project || project.layers.Count == 0) return;
+            var frames = new List<Texture2D>(); float fps = 12f; string name; bool temp = false;
+            try
+            {
+                if (gif)
+                {
+                    string file = EditorUtility.OpenFilePanel("Pick a GIF", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "gif");
+                    if (string.IsNullOrEmpty(file)) return;
+                    EditorUtility.DisplayProgressBar("InkLink", "Reading the GIF…", 0.3f);
+                    frames = InkLinkAnim.FromGif(file, out fps); temp = true;
+                    name = System.IO.Path.GetFileNameWithoutExtension(file);
+                }
+                else
+                {
+                    frames = Selection.objects.OfType<Texture2D>().OrderBy(t => t.name, StringComparer.OrdinalIgnoreCase).ToList();
+                    if (frames.Count < 2) { EditorUtility.DisplayDialog("InkLink", "Select at least 2 images in the Project window first (they play in name order).", "OK"); return; }
+                    name = frames[0].name;
+                }
+                EditorUtility.DisplayProgressBar("InkLink", "Building the animation…", 0.7f);
+                var r = InkLinkAnim.BuildAtlas(frames, fps, removeWhite, InkLinkAnim.NewAssetPath(name));
+                if (r == null || !r.atlas) { EditorUtility.DisplayDialog("InkLink", "Couldn't build the animation.", "OK"); return; }
+                EditLayer("InkLink animation", l =>
+                {
+                    l.image = r.atlas; l.animated = true;
+                    l.animCols = r.cols; l.animRows = r.rows; l.animFrames = r.frames; l.animFps = Mathf.Clamp(r.fps, 1f, 60f);
+                });
+                EditorGUIUtility.PingObject(r.atlas);
+            }
+            catch (Exception e) { EditorUtility.DisplayDialog("InkLink", "Couldn't read the animation: " + e.Message, "OK"); }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+                if (temp) foreach (var t in frames) if (t) DestroyImmediate(t);
+            }
+        }
 
         void DrawGlow(SerializedProperty el)
         {
@@ -990,7 +1060,7 @@ namespace InkLink
                 InkLinkApply.SetupGlowPass(previewMats[used.Count + k], extras[k].layer, extras[k].glow);
                 InkLinkApply.SetOrder(previewMats[used.Count + k], project.layers.IndexOf(extras[k].layer.Owner) + 1, n);
             }
-            previewGlowing = used.Any(u => u.glow && u.audioLink) || extras.Any(e => e.glow.audioLink);
+            previewGlowing = used.Any(u => u.glow && u.audioLink || u.animated && u.animFrames > 1) || extras.Any(e => e.glow.audioLink);   // = needs a running clock
             UpdatePreviewClock();
             previewSmr.sharedMaterials = previewMats.Take(count).ToArray();
             // the applied layer would double up with the preview: hide it while previewing
@@ -1007,7 +1077,7 @@ namespace InkLink
         void UpdatePreviewClock()
         {
             float t = 1f + (float)(EditorApplication.timeSinceStartup % 10000.0);
-            foreach (var m in previewMats) if (m) m.SetFloat("_ALFake", t);
+            foreach (var m in previewMats) if (m) { m.SetFloat("_ALFake", t); m.SetFloat("_AnimClock", t); }
         }
 
         void PreviewTick()

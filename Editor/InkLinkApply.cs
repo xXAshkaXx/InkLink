@@ -126,6 +126,7 @@ namespace InkLink
         public static void SetupLayerMaterial(Material m, InkLayer l)
         {
             m.SetTexture("_Decal", l.image);
+            SetAnimation(m, l);
             m.SetColor("_Tint", l.tint);
             m.SetFloat("_Opacity", l.opacity);
             m.SetFloat("_Brightness", l.brightness);
@@ -134,6 +135,18 @@ namespace InkLink
             m.SetFloat("_RepeatY", l.mode == InkShape.Path && l.pathRepeat ? (l.pathTiles > 0 ? l.pathTiles : 100000f) : 0f);
             m.SetFloat("_InkOff", 0);
             SetGlow(m, GlowEffect.FromLayer(l));
+        }
+
+        /// <summary>Animated tattoo (grid of frames). Not animated = one frame filling the image.</summary>
+        public static void SetAnimation(Material m, InkLayer l)
+        {
+            bool on = l.animated && l.animFrames > 1;
+            m.SetFloat("_AnimCols", on ? Mathf.Max(1, l.animCols) : 1);
+            m.SetFloat("_AnimRows", on ? Mathf.Max(1, l.animRows) : 1);
+            m.SetFloat("_AnimFrames", on ? l.animFrames : 1);
+            m.SetFloat("_AnimFps", Mathf.Max(0.1f, l.animFps));
+            m.SetFloat("_AnimMode", (int)l.animMode);
+            m.SetFloat("_AnimPause", l.animPause);
         }
 
         /// <summary>

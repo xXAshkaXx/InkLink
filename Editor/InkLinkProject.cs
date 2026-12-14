@@ -39,6 +39,13 @@ namespace InkLink
         WorldTheme = 3,
     }
 
+    public enum AnimMode
+    {
+        [InspectorName("Loop")] Loop = 0,
+        [InspectorName("Back and forth")] PingPong = 1,
+        [InspectorName("Now and then (random pauses)")] NowAndThen = 2,
+    }
+
     public enum AudioBand { Bass = 0, LowMid = 1, HighMid = 2, Treble = 3 }
 
     /// <summary>Chrono (like Poiyomi's Chrono types): the motion's own clock is driven by the music.</summary>
@@ -155,6 +162,16 @@ namespace InkLink
         [Tooltip("Rotation on the skin, in degrees.")]
         [Range(-180f, 180f)] public float rotation = 0f;
         public bool mirror = false;
+        [Tooltip("Animated tattoo: the image is a grid of frames (made from a GIF or several images) played on the skin. Needs the Tattoo layer.")]
+        public bool animated = false;
+        [Min(1)] public int animCols = 1;
+        [Min(1)] public int animRows = 1;
+        [Min(1)] public int animFrames = 1;
+        [Tooltip("Frames per second.")]
+        [Range(1f, 60f)] public float animFps = 12f;
+        public AnimMode animMode = AnimMode.Loop;
+        [Tooltip("Now and then: average pause (seconds) on the first frame between two plays - e.g. eyes that look around or blink from time to time.")]
+        [Range(0.5f, 20f)] public float animPause = 3f;
         [Range(0f, 1f)] public float opacity = 1f;
         public Color tint = Color.white;
         [Tooltip("Makes the tattoo lighter or darker. 1 = as in the image.")]
@@ -235,6 +252,7 @@ namespace InkLink
             {
                 if (heightCm > 0.01f) return heightCm / 100f * scale;
                 float aspect = image ? (float)image.height / Mathf.Max(1, image.width) : 1f;
+                if (animated && image) aspect *= (float)Mathf.Max(1, animCols) / Mathf.Max(1, animRows);   // one frame, not the whole grid
                 return widthCm / 100f * aspect * scale;
             }
         }

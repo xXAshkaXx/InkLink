@@ -16,6 +16,13 @@ Shader "InkLink/Tattoo Layer"
         [NoScaleOffset] _SkinTex ("Skin texture (to keep ink colours true)", 2D) = "white" {}
         _SkinColor ("Skin colour multiplier", Color) = (1,1,1,1)
         [Toggle] _FlipX ("Mirror", Float) = 0
+        _AnimCols ("Animation: columns", Float) = 1
+        _AnimRows ("Animation: rows", Float) = 1
+        _AnimFrames ("Animation: frames (1 = still)", Float) = 1
+        _AnimFps ("Animation: frames per second", Float) = 12
+        [Enum(Loop,0,Back and forth,1,Now and then,2)] _AnimMode ("Animation: mode", Float) = 0
+        _AnimPause ("Animation: pause (s, now and then)", Float) = 3
+        [HideInInspector] _AnimClock ("Editor preview clock (0 = real time)", Float) = 0
         _RepeatY ("Repeats along the height (Path, 0 = off)", Float) = 0
 
         [HideInInspector] _Order ("Layer order (higher = on top, covers the ones below)", Range(0,255)) = 0
@@ -58,6 +65,34 @@ Shader "InkLink/Tattoo Layer"
         float4 _Tint, _SkinColor, _GlowColor;
         float4 _GlowKey0, _GlowKey1, _GlowKey2, _GlowKey3, _GlowKey4, _GlowKey5, _GlowKey6, _GlowKey7;
         float _Opacity, _FlipX, _RepeatY, _Brightness, _EdgeFade;
+        float _AnimCols, _AnimRows, _AnimFrames, _AnimFps, _AnimMode, _AnimPause, _AnimClock;
+
+        // ---- animated tattoo: the image is a grid of frames (frame 0 top-left), one is shown at a time
+        float AnimHash(float n) { return frac(sin(n * 12.9898) * 43758.5453); }
+        float AnimFrame()
+        {
+            float n = max(_AnimFrames, 1);
+            if (n < 1.5) return 0;
+            float t = _AnimClock > 0 ? _AnimClock : _Time.y, fps = max(_AnimFps, 0.1);
+            if (_AnimMode < 0.5) return fmod(floor(t * fps), n);
+            if (_AnimMode < 1.5) { float m = 2 * n - 2; float k = fmod(floor(t * fps), m); return k < n ? k : m - k; }
+            // now and then: play once at a random moment in every cycle, otherwise rest on the first frame
+            float dur = n / fps, period = dur + max(_AnimPause, 0.1) * 2;
+            float cyc = floor(t / period), local = t - cyc * period;
+            float tt = local - AnimHash(cyc + 0.37) * (period - dur);
+            return tt >= 0 && tt < dur ? min(floor(tt * fps), n - 1) : 0;
+        }
+        float2 AnimGrid() { return float2(max(_AnimCols, 1), max(_AnimRows, 1)); }
+        // image UV (0..1 of one frame) -> UV in the grid texture
+        float2 AUV(float2 uv)
+        {
+            float2 g = AnimGrid();
+            if (g.x * g.y < 1.5) return uv;
+            float f = AnimFrame();
+            float c = fmod(f, g.x), r = floor(f / g.x);
+            uv = clamp(uv, 0.002, 0.998);   // no bleeding from the neighbour frame
+            return float2((c + uv.x) / g.x, (g.y - 1 - r + uv.y) / g.y);
+        }
         float _Glow, _GlowArea, _GlowKeyCount, _GlowTol, _GlowColorMode, _GlowStrength, _GlowBase, _AL, _ALBand, _ALMode, _ALSpeed, _ALMusic, _ALGain, _ALChrono, _ALFake, _InkOff, _Order;
 
         // AudioLink: a global 128x64 texture the world sets (point sampled)
@@ -105,7 +140,7 @@ Shader "InkLink/Tattoo Layer"
                 if (k != 0 && !wraps) continue;
                 float2 uv = i.uv + k * i.turn, dx = 0, dy = 0;
                 if (!InkUV(uv, dx, dy)) continue;
-                float a = InkAlpha(tex2Dlod(_Decal, float4(uv, 0, 0)).a, uv);
+                float a = InkAlpha(tex2Dlod(_Decal, float4(AUV(uv), 0, 0)).a, uv);
                 cover = a + cover * (1 - a);
             }
             return cover;
@@ -140,7 +175,7 @@ Shader "InkLink/Tattoo Layer"
             float4 SampleInk(float2 uv, float2 dx, float2 dy)
             {
                 if (!InkUV(uv, dx, dy)) return 0;
-                float4 raw = tex2Dgrad(_Decal, uv, dx, dy);
+                float4 raw = tex2Dgrad(_Decal, AUV(uv), dx / AnimGrid(), dy / AnimGrid());
                 float a = InkAlpha(raw.a, uv);
                 return float4(raw.rgb * _Tint.rgb * _Brightness * a, a);   // premultiplied
             }
@@ -336,7 +371,7 @@ Shader "InkLink/Tattoo Layer"
             float GlowWeight(float2 uv, float3 raw, float2 dx, float2 dy)
             {
                 // whole tattoo / mask image: the mask (white texture when none) decides; picked colours: colours AND the zone
-                float4 z = tex2Dgrad(_GlowMask, uv, dx, dy);
+                float4 z = tex2Dgrad(_GlowMask, AUV(uv), dx / AnimGrid(), dy / AnimGrid());
                 float zone = dot(z.rgb, 1.0 / 3) * z.a;
                 if (_GlowArea < 0.5 || _GlowArea > 1.5) return zone;
                 // picked colours: compare in (roughly) perceptual space
@@ -362,7 +397,7 @@ Shader "InkLink/Tattoo Layer"
                     if (k != 0 && !wraps) continue;
                     float2 uv = i.uv + k * i.turn, dx = dx0, dy = dy0;
                     if (!InkUV(uv, dx, dy)) continue;
-                    float4 raw = tex2Dgrad(_Decal, uv, dx, dy);
+                    float4 raw = tex2Dgrad(_Decal, AUV(uv), dx / AnimGrid(), dy / AnimGrid());
                     float a = InkAlpha(raw.a, uv);
                     float w = GlowWeight(uv, raw.rgb, dx, dy);
                     float level = _AL > 0.5 ? _GlowBase + Motion(uv) * _GlowStrength : _GlowStrength * 0.5;

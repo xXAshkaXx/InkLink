@@ -408,6 +408,7 @@ namespace InkLink
                 float radius = Radius(l, f);
                 _mesh.colors32 = Mask(l);
                 _mat.SetTexture("_Decal", l.image);
+                InkLinkApply.SetAnimation(_mat, l);   // painted into the skin: the first frame only
                 _mat.SetVector("_Origin", f.origin);
                 _mat.SetVector("_Axis", f.axis * f.upSign);
                 _mat.SetVector("_Fwd", f.fwd);

@@ -38,6 +38,7 @@ Shader "Hidden/InkLink/Bake"
     float3 _MidNormal;   // avatar's right direction
     float  _MidSide;     // +1 = right limb, -1 = left limb, 0 = centre body part (no clipping)
     float  _FlipX;
+    float  _AnimCols, _AnimRows;   // animated tattoo: a grid of frames, the bake uses the first one
     float  _Opacity;
     float  _Brightness;
     float  _EdgeFade;
@@ -84,7 +85,9 @@ Shader "Hidden/InkLink/Bake"
         if (_FlipX > 0.5) { uv.x = 1 - uv.x; dx.x = -dx.x; dy.x = -dy.x; }
         if (_RepeatY > 0) { if (uv.y < -0.01 || uv.y > _RepeatY) return 0; uv.y = frac(uv.y); }
         if (any(uv < 0) || any(uv > 1)) return 0;
-        float4 col = tex2Dgrad(_Decal, uv, dx, dy) * _Tint;
+        float2 g = float2(max(_AnimCols, 1), max(_AnimRows, 1));
+        float2 auv = float2(clamp(uv.x, 0.002, 0.998), clamp(uv.y, 0.002, 0.998) + g.y - 1) / g;
+        float4 col = tex2Dgrad(_Decal, auv, dx / g, dy / g) * _Tint;
         col.rgb *= _Brightness;
         if (_EdgeFade > 0.001) col.a *= smoothstep(0, _EdgeFade, uv.x) * smoothstep(0, _EdgeFade, 1 - uv.x);
         col.a *= _Opacity;
