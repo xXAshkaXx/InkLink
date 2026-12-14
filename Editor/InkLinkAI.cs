@@ -37,7 +37,7 @@ namespace InkLink
             new Style { name = "Cyberpunk / neon", prompt = "cyberpunk tattoo design of {0}, glowing {1} neon lines, circuit patterns, futuristic", defColours = "neon green and magenta" },
             new Style { name = "Realism (black & grey)", prompt = "black and grey realism tattoo design of {0}, smooth soft shading, fine detail, dramatic contrast", extraNegative = "color, cartoon", blackOnly = true },
             new Style { name = "Chicano", prompt = "chicano style tattoo design of {0}, fine black and grey shading, smooth gradients, script details, lowrider culture", extraNegative = "color", blackOnly = true },
-            new Style { name = "Trash polka", prompt = "trash polka tattoo design of {0}, bold black and red, brush strokes, collage, smears and geometric shapes", defColours = "black and red" },
+            new Style { name = "Trash polka", prompt = "trash polka tattoo design of {0}, bold black and {1}, brush strokes, collage, smears and geometric shapes", defColours = "red" },
             new Style { name = "Sketch", prompt = "sketch style tattoo design of {0}, loose pencil-like black lines, construction lines, hand drawn", extraNegative = "color, solid fills", blackOnly = true },
             new Style { name = "Ornamental / mandala", prompt = "ornamental mandala tattoo design of {0}, symmetrical lace patterns, filigree, dotwork, black ink", extraNegative = "color", blackOnly = true },
             new Style { name = "Anime / manga", prompt = "anime manga style tattoo design of {0}, clean black lineart, cel shading in {1}, dynamic", defColours = "bright colors" },
@@ -284,7 +284,7 @@ namespace InkLink
             }
             if (colours == null || colours.Length < 5)
                 colours = new[] { new Color(0f, 0.9f, 1f), new Color(1f, 0.5f, 0.05f), new Color(0.62f, 0.4f, 1f), new Color(1f, 0.92f, 0.1f), Color.white };
-            chooseColours = EditorGUILayout.Toggle(new GUIContent("Choose colours", "Off = the style's usual colours" +
+            chooseColours = EditorGUILayout.ToggleLeft(new GUIContent("🎨 Choose my own colours", "Off = the style's usual colours" +
                 (string.IsNullOrEmpty(st.defColours) ? "" : $" ({st.defColours})") + ". On = your own colours."), chooseColours);
             if (!chooseColours) return;
             EditorGUI.indentLevel++;
@@ -312,6 +312,8 @@ namespace InkLink
         {
             var st = Styles[style];
             string prompt = string.Format(st.prompt, subject.Trim(), ColourPhrase(st));
+            // styles without a colour slot (Custom): the chosen colours are added at the end
+            if (!st.blackOnly && chooseColours && !st.prompt.Contains("{1}")) prompt += ", colors: " + ColourPhrase(st);
             if (chooseColours && !st.blackOnly)
             {
                 string pal = JoinColours(colours.Take(colourCount).Select(ColourName));
