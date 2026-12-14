@@ -220,10 +220,38 @@ namespace InkLink
                     float v = m.GetFloat(prop);
                     if (v == 0f) continue;
                     tileBackup.Add((m, prop, v));
-                    m.SetFloat(prop, 0f);
+                    if (!EditorPrefs.GetBool(TileKey(m, prop), false)) m.SetFloat(prop, 0f);   // ticked "keep cut" (e.g. fur parts) stays as it was
                 }
             }
         }
+        string TileKey(Material m, string prop) => "InkLink.KeepTileCut." + (avatar ? avatar.name : "") + "/" + m.name + "/" + prop;
+        static string TileLabel(string prop)
+        {
+            var mm = System.Text.RegularExpressions.Regex.Match(prop, @"Row(\d)_(\d)");
+            return (prop.Contains("Dissolve") ? "Dissolve tile " : "Discard tile ") + (mm.Success ? $"row {mm.Groups[1].Value}, column {mm.Groups[2].Value}" : prop);
+        }
+        bool showTileList;
+        void DrawTileList()
+        {
+            if (tileBackup.Count == 0) return;
+            showTileList = EditorGUILayout.Foldout(showTileList, new GUIContent($"Cut-away skin ({tileBackup.Count(t => t.mat && t.mat.GetFloat(t.prop) == 0f)}/{tileBackup.Count} shown)",
+                "The material hides these parts with Poiyomi UV tiles (skin under socks/boots, but also alternative parts like fur). " +
+                "Untick the ones you don't want to see while tattooing. Remembered per avatar."), true);
+            if (!showTileList) return;
+            EditorGUI.indentLevel++;
+            foreach (var (mat, prop, value) in tileBackup)
+            {
+                if (!mat) continue;
+                bool shown = mat.GetFloat(prop) == 0f;
+                bool now = EditorGUILayout.ToggleLeft(new GUIContent("Show " + TileLabel(prop), mat.name + " / " + prop), shown);
+                if (now == shown) continue;
+                mat.SetFloat(prop, now ? 0f : value);
+                if (now) EditorPrefs.DeleteKey(TileKey(mat, prop)); else EditorPrefs.SetBool(TileKey(mat, prop), true);
+                SceneView.RepaintAll();
+            }
+            EditorGUI.indentLevel--;
+        }
+
         void RestoreDissolvedTiles()
         {
             foreach (var (mat, prop, value) in tileBackup) if (mat) mat.SetFloat(prop, value);
@@ -437,6 +465,7 @@ namespace InkLink
                     EditorGUI.indentLevel--;
                 }
             }
+            if (bodyOnly) DrawTileList();
             DrawViewButtons();
 
             if (sharedUv > 0.05f)

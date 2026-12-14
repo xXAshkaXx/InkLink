@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.5 (2026-12-14)
+- **Hide clothes → Cut-away skin** list: choose which UV tiles to reveal (e.g. show the legs but keep Godfall's fur parts hidden). Remembered per avatar.
+
 ## 0.8.4 (2026-12-14)
 - **Hide clothes** now also shows skin that the material cuts away with Poiyomi **UV Tile Dissolve / UV Tile Discard** (e.g. Godfall's lower legs under socks and boots; in game the clothing toggles bring it back). Restored when you untick it, before Apply and on save.
 
