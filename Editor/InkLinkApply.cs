@@ -153,11 +153,27 @@ namespace InkLink
         /// Overlapping tattoos: later in the list = on top (covers the ones below). order is 1-based.
         /// The top one is drawn first and marks its ink in the stencil buffer; the ones below skip those pixels.
         /// </summary>
-        public static void SetOrder(Material m, int order, int count)
+        public static void SetOrder(Material m, int order, int count, int above = 2000)
         {
             order = Mathf.Clamp(order, 1, 255);
+            count = Mathf.Clamp(count, 1, 255);
             m.SetFloat("_Order", order);
-            m.renderQueue = 2020 + Mathf.Clamp(count, 1, 255) - order;   // Geometry+20, top first
+            // after the skin it lies on (top tattoo first): a face/skin material drawn later would paint over the ink
+            int start = Mathf.Max(2020, above + 1);
+            start = Mathf.Min(start, 2499 - count);   // stay before transparent things (hair, glass...)
+            m.renderQueue = start + count - order;
+        }
+
+        /// <summary>The highest render queue of the (opaque / cutout) materials the tattoos lie on.</summary>
+        public static int QueueBelow(InkLinkProject project, SkinnedMeshRenderer body)
+        {
+            int q = 2000;
+            if (!body || !project) return q;
+            var mats = body.sharedMaterials;
+            foreach (int s in new[] { project.materialSlot }.Concat(project.extraSlots ?? new List<int>()))
+                if (s >= 0 && s < mats.Length && mats[s] && mats[s].renderQueue < 2500) q = Mathf.Max(q, mats[s].renderQueue);
+            if (project.originalMaterial && project.originalMaterial.renderQueue < 2500) q = Mathf.Max(q, project.originalMaterial.renderQueue);
+            return q;
         }
 
         /// <summary>An extra glow effect: the same tattoo drawn again, glow only (no second layer of ink).</summary>
@@ -328,6 +344,7 @@ namespace InkLink
                 if (p.EndsWith(" glow off.anim")) AssetDatabase.DeleteAsset(p);
             }
             var shader = Shader.Find("InkLink/Tattoo Layer");
+            int above = QueueBelow(project, body);
 
             GameObject root = null;
             var usedNames = new HashSet<string>();
@@ -351,7 +368,7 @@ namespace InkLink
                 {
                     var mat = new Material(shader) { name = used.Count == 1 ? name : $"{name} {u + 1}" };
                     SetupLayerMaterial(mat, used[u]);
-                    SetOrder(mat, index, project.layers.Count);
+                    SetOrder(mat, index, project.layers.Count, above);
                     AssetDatabase.CreateAsset(mat, AssetDatabase.GenerateUniqueAssetPath($"{folder}/{mat.name}.mat"));
                     project.overlayMaterials.Add(mat); mats.Add(mat);
                 }
@@ -359,7 +376,7 @@ namespace InkLink
                 {
                     var gm = new Material(shader) { name = $"{name} glow {k + 2}" };
                     SetupGlowPass(gm, extraGlows[k].layer, extraGlows[k].glow);
-                    SetOrder(gm, index, project.layers.Count);
+                    SetOrder(gm, index, project.layers.Count, above);
                     AssetDatabase.CreateAsset(gm, AssetDatabase.GenerateUniqueAssetPath($"{folder}/{gm.name}.mat"));
                     project.overlayMaterials.Add(gm); mats.Add(gm);
                 }

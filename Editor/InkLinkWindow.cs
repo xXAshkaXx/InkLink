@@ -1060,12 +1060,12 @@ namespace InkLink
             for (int i = 0; i < used.Count; i++)
             {
                 InkLinkApply.SetupLayerMaterial(previewMats[i], used[i]);
-                InkLinkApply.SetOrder(previewMats[i], project.layers.IndexOf(used[i].Owner) + 1, n);
+                InkLinkApply.SetOrder(previewMats[i], project.layers.IndexOf(used[i].Owner) + 1, n, InkLinkApply.QueueBelow(project, body));
             }
             for (int k = 0; k < extras.Count; k++)
             {
                 InkLinkApply.SetupGlowPass(previewMats[used.Count + k], extras[k].layer, extras[k].glow);
-                InkLinkApply.SetOrder(previewMats[used.Count + k], project.layers.IndexOf(extras[k].layer.Owner) + 1, n);
+                InkLinkApply.SetOrder(previewMats[used.Count + k], project.layers.IndexOf(extras[k].layer.Owner) + 1, n, InkLinkApply.QueueBelow(project, body));
             }
             previewGlowing = used.Any(u => u.glow && u.audioLink || u.animated && u.animFrames > 1) || extras.Any(e => e.glow.audioLink);   // = needs a running clock
             UpdatePreviewClock();
