@@ -592,7 +592,7 @@ namespace InkLink
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     if (GUILayout.Button(new GUIContent("Make from GIF…", "Pick a .gif file: its frames become this tattoo's animation."))) MakeAnimation(true, nw);
-                    if (GUILayout.Button(new GUIContent("Make from selected images", "Select several images in the Project window (frame order = name order), then click."))) MakeAnimation(false, nw);
+                    if (GUILayout.Button(new GUIContent("Make from a folder of images", "Click one frame image in the Project window (or Ctrl-click several): all images in its folder become the frames, in name order."))) MakeAnimation(false, nw);
                 }
                 if (!on) { EditorGUILayout.LabelField("Tip: GIFs of eyes, fire, hearts... from giphy.com / tenor.com work great.", EditorStyles.wordWrappedMiniLabel); return; }
                 EditorGUILayout.LabelField($"{el.FindPropertyRelative("animFrames").intValue} frames " +
@@ -622,7 +622,14 @@ namespace InkLink
                 else
                 {
                     frames = Selection.objects.OfType<Texture2D>().OrderBy(t => t.name, StringComparer.OrdinalIgnoreCase).ToList();
-                    if (frames.Count < 2) { EditorUtility.DisplayDialog("InkLink", "Select at least 2 images in the Project window first (they play in name order).", "OK"); return; }
+                    if (frames.Count == 1)   // one image selected = every image in its folder
+                    {
+                        string folder = System.IO.Path.GetDirectoryName(AssetDatabase.GetAssetPath(frames[0])).Replace('\\', '/');
+                        frames = AssetDatabase.FindAssets("t:Texture2D", new[] { folder })
+                            .Select(AssetDatabase.GUIDToAssetPath).Where(pth => System.IO.Path.GetDirectoryName(pth).Replace('\\', '/') == folder)
+                            .Select(AssetDatabase.LoadAssetAtPath<Texture2D>).Where(t => t).OrderBy(t => t.name, StringComparer.OrdinalIgnoreCase).ToList();
+                    }
+                    if (frames.Count < 2) { EditorUtility.DisplayDialog("InkLink", "Click one frame image in the Project window first: all images in its folder are used, in name order.", "OK"); return; }
                     name = frames[0].name;
                 }
                 EditorUtility.DisplayProgressBar("InkLink", "Building the animation…", 0.7f);
