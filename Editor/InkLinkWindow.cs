@@ -117,11 +117,18 @@ namespace InkLink
             bodyOnly = on && avatar && body;
             if (!bodyOnly) { SceneView.RepaintAll(); dirty = true; return; }
             foreach (var r in avatar.GetComponentsInChildren<Renderer>(false))
-                if (r != body && r != previewSmr && !IsTattooLayer(r) && !IsSkinPart(r) && !r.forceRenderingOff) { r.forceRenderingOff = true; hidden.Add(r); }
+                if (r != body && r != previewSmr && !IsTattooLayer(r) && !r.forceRenderingOff)
+                {
+                    hidden.Add(r);
+                    r.forceRenderingOff = !(IsSkinPart(r) || EditorPrefs.GetBool(KeepKey(r), false));
+                }
             HideClothShapes();
             dirty = true;
             SceneView.RepaintAll();
         }
+
+        bool showHiddenList;
+        string KeepKey(Renderer r) => "InkLink.KeepVisible." + (avatar ? avatar.name : "") + "/" + r.name;
 
         // body parts that are separate meshes (legs, feet, hands, head, genitals...) are skin, not clothes: keep them
         static readonly string[] SkinPartWords = { "body", "skin", "leg", "legs", "foot", "feet", "hand", "hands", "arm", "arms", "head", "face",
@@ -374,6 +381,28 @@ namespace InkLink
                 "Hides everything except the body mesh in the Scene view, so you can see tattoos under clothes. Clothes inside the body mesh that have a blendshape (Pants, Jacket, Bikini...) are tucked away too. " +
                 "Only affects the editor view - nothing is saved, clothes come back when you untick this or close the window."), bodyOnly);
             if (EditorGUI.EndChangeCheck()) SetBodyOnly(b);
+            if (bodyOnly && hidden.Count > 0)
+            {
+                showHiddenList = EditorGUILayout.Foldout(showHiddenList, new GUIContent($"Hidden meshes ({hidden.Count(r => r && r.forceRenderingOff)}/{hidden.Count})",
+                    "Something you need is missing (legs, feet...)? Tick it to keep it visible. Remembered per avatar."), true);
+                if (showHiddenList)
+                {
+                    EditorGUI.indentLevel++;
+                    foreach (var r in hidden)
+                    {
+                        if (!r) continue;
+                        bool keep = EditorGUILayout.ToggleLeft(new GUIContent("Show " + r.name), !r.forceRenderingOff);
+                        if (keep == r.forceRenderingOff)
+                        {
+                            r.forceRenderingOff = !keep;
+                            string key = KeepKey(r);
+                            if (keep) EditorPrefs.SetBool(key, true); else EditorPrefs.DeleteKey(key);
+                            SceneView.RepaintAll();
+                        }
+                    }
+                    EditorGUI.indentLevel--;
+                }
+            }
             DrawViewButtons();
 
             if (sharedUv > 0.05f)

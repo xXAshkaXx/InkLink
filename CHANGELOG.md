@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.3 (2026-12-14)
+- **Hide clothes → Hidden meshes** list: if the avatar has body parts in a separate mesh (e.g. lower legs / paws) that got hidden, tick *Show …* to keep them visible. Remembered per avatar.
+
 ## 0.8.2 (2026-12-14)
 - **Hide clothes** no longer makes body parts vanish: body "shrink under clothes" blendshapes (e.g. Godfall *Leggings Comp*, *Pants Boots*) are switched off instead of maxed, and separate skin meshes (legs, hands, head… or using the skin material) stay visible.
 - **Never forget Apply again**: when tattoos changed since the last Apply, Tattoo Studio shows a warning and an orange **⚠ Apply to avatar** button. And when you press **Upload** in the VRChat SDK with tattoos not applied, InkLink asks: *Apply and upload* / *Cancel upload* / *Upload without*.
