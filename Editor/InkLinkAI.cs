@@ -35,6 +35,12 @@ namespace InkLink
             new Style { name = "Biomechanical", prompt = "biomechanical tattoo design of {0}, mechanical parts, pistons and cables, {1} shading, 3d effect", defColours = "grey" },
             new Style { name = "Dotwork / geometric", prompt = "dotwork geometric tattoo design of {0}, stippling, sacred geometry, black ink", extraNegative = "color", blackOnly = true },
             new Style { name = "Cyberpunk / neon", prompt = "cyberpunk tattoo design of {0}, glowing {1} neon lines, circuit patterns, futuristic", defColours = "neon green and magenta" },
+            new Style { name = "Realism (black & grey)", prompt = "black and grey realism tattoo design of {0}, smooth soft shading, fine detail, dramatic contrast", extraNegative = "color, cartoon", blackOnly = true },
+            new Style { name = "Chicano", prompt = "chicano style tattoo design of {0}, fine black and grey shading, smooth gradients, script details, lowrider culture", extraNegative = "color", blackOnly = true },
+            new Style { name = "Trash polka", prompt = "trash polka tattoo design of {0}, bold black and red, brush strokes, collage, smears and geometric shapes", defColours = "black and red" },
+            new Style { name = "Sketch", prompt = "sketch style tattoo design of {0}, loose pencil-like black lines, construction lines, hand drawn", extraNegative = "color, solid fills", blackOnly = true },
+            new Style { name = "Ornamental / mandala", prompt = "ornamental mandala tattoo design of {0}, symmetrical lace patterns, filigree, dotwork, black ink", extraNegative = "color", blackOnly = true },
+            new Style { name = "Anime / manga", prompt = "anime manga style tattoo design of {0}, clean black lineart, cel shading in {1}, dynamic", defColours = "bright colors" },
             new Style { name = "Lettering", prompt = "tattoo lettering of the words \"{0}\", ornate script calligraphy, black ink", extraNegative = "picture, illustration", blackOnly = true },
             new Style { name = "Custom (prompt as written)", prompt = "{0}" },
         };
@@ -158,7 +164,10 @@ namespace InkLink
                 if (!string.IsNullOrEmpty(lora)) loraWeight = EditorGUILayout.Slider("  Strength", loraWeight, 0.1f, 1.5f);
             }
             aspect = EditorGUILayout.Popup(new GUIContent("Shape", "Tall for long pieces (arm/leg sleeves, spine, a dragon down the body), wide for chest/back pieces."),
-                aspect, new[] { "Square", "Tall (sleeve / spine / long piece)", "Wide (chest / shoulders)" });
+                aspect, new[] { "Square", "Tall (sleeve / spine / long piece)", "Wide (chest / shoulders)", "Path strip (seamless, repeats along a Path: snake body, chain, vine)" });
+            if (aspect == 3)
+                EditorGUILayout.HelpBox("Makes a narrow strip whose top joins its bottom, so it can repeat forever along a Path (e.g. snake scales). " +
+                                        "Describe only the repeating part (\"snake scales\", \"chain links\", \"thorny vine\"), not a whole animal.", MessageType.None);
             count = EditorGUILayout.IntSlider("Variants", count, 1, 8);
             removeBackground = EditorGUILayout.Toggle(new GUIContent("Remove white background", "Turns the white paper into transparency, like a real tattoo stencil."), removeBackground);
 
@@ -206,6 +215,7 @@ namespace InkLink
                 "Body part + Shape (<b>Wrap</b> for arms/legs, <b>Conform</b> for chest, back, butt), then Along / Around / Scale / Rotation. " +
                 "Turn on <b>Tattoo layer</b> for the sharpest result, then <b>Apply</b>.\n\n" +
                 "<b>Tips</b>\n" +
+                "• Snakes, chains, vines: <b>Shape: Path strip</b> makes a seamless piece that repeats along a Path you click on the body.\n" +
                 "• Big pieces (leg → body → arm): generate 2-3 parts and join them as separate tattoos - real artists do the same.\n" +
                 "• Start with 2 variants - the first run after starting the server is slow.\n" +
                 "• Extra styles: put LoRA files (e.g. from Civitai) into the server's <i>models/Lora</i> folder, press Connect, choose them in <b>Style pack</b>.\n" +
@@ -322,6 +332,12 @@ namespace InkLink
                 int longSide = Mathf.RoundToInt(size * 1.1875f / 64f) * 64, shortSide = Mathf.RoundToInt(size * 0.8125f / 64f) * 64;
                 req.width = aspect == 1 ? shortSide : longSide; req.height = aspect == 1 ? longSide : shortSide;
             }
+            if (aspect == 3)
+            {
+                req.width = Mathf.Max(256, Mathf.RoundToInt(size * 0.625f / 64f) * 64); req.height = Mathf.RoundToInt(size * 1.5625f / 64f) * 64;
+                req.prompt += ", seamless repeating vertical pattern strip, continuous from top edge to bottom edge, no head, no tail, no ends";
+                req.negative_prompt += ", head, face, tail end, border";
+            }
             if (aspect == 1) req.prompt += ", tall vertical composition";
             if (aspect == 2) req.prompt += ", wide horizontal composition";
             // fast "turbo / lightning / hyper" models want few steps and a low CFG, otherwise they burn the image
@@ -355,6 +371,7 @@ namespace InkLink
                     var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
                     if (!tex.LoadImage(Convert.FromBase64String(StripDataUrl(b64)))) { DestroyImmediate(tex); continue; }
                     if (removeBackground) RemoveWhite(tex);
+                    if (aspect == 3) MakeSeamlessVertically(tex);
                     results.Add(tex);
                 }
                 if (results.Count > 0) selected = 0;
@@ -365,7 +382,8 @@ namespace InkLink
         void Use(bool addToStudio)
         {
             var tex = results[selected];
-            var trimmed = Trim(tex);
+            bool strip = aspect == 3;
+            var trimmed = Trim(tex, !strip);
             string folder = "Assets/InkLink Tattoos/AI";
             if (!AssetDatabase.IsValidFolder("Assets/InkLink Tattoos")) AssetDatabase.CreateFolder("Assets", "InkLink Tattoos");
             if (!AssetDatabase.IsValidFolder(folder)) AssetDatabase.CreateFolder("Assets/InkLink Tattoos", "AI");
@@ -387,7 +405,7 @@ namespace InkLink
             var asset = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
             EditorGUIUtility.PingObject(asset);
             if (!addToStudio) { SetStatus($"Saved to {path}", MessageType.Info); return; }
-            if (InkLinkWindow.AddTattooImage(asset, slug.Replace('_', ' ')))
+            if (InkLinkWindow.AddTattooImage(asset, slug.Replace('_', ' '), strip))
                 SetStatus($"Added to Tattoo Studio as a new tattoo ✔  (saved to {path})", MessageType.Info);
             else
                 SetStatus($"Saved to {path}. Open Tools → InkLink → Tattoo Studio with your avatar to place it.", MessageType.Warning);
@@ -418,7 +436,7 @@ namespace InkLink
         }
 
         /// <summary>Crops empty transparent borders (with a small margin) so Width/Height in Studio match the design.</summary>
-        static Texture2D Trim(Texture2D tex)
+        static Texture2D Trim(Texture2D tex, bool trimY = true)
         {
             var px = tex.GetPixels32();
             int w = tex.width, h = tex.height, x0 = w, y0 = h, x1 = -1, y1 = -1;
@@ -428,10 +446,34 @@ namespace InkLink
             if (x1 < 0) return Object.Instantiate(tex);
             int m = Mathf.RoundToInt(Mathf.Max(w, h) * 0.02f);
             x0 = Mathf.Max(0, x0 - m); y0 = Mathf.Max(0, y0 - m); x1 = Mathf.Min(w - 1, x1 + m); y1 = Mathf.Min(h - 1, y1 + m);
+            if (!trimY) { y0 = 0; y1 = h - 1; }   // a seamless strip must keep its full height
             var outTex = new Texture2D(x1 - x0 + 1, y1 - y0 + 1, TextureFormat.RGBA32, false);
             outTex.SetPixels(tex.GetPixels(x0, y0, outTex.width, outTex.height));
             outTex.Apply();
             return outTex;
+        }
+
+        /// <summary>
+        /// Makes the image repeat without a seam from top to bottom: the bottom band is cross-faded into the top and cut off,
+        /// so the last row flows into the first one.
+        /// </summary>
+        public static void MakeSeamlessVertically(Texture2D tex)
+        {
+            int w = tex.width, h = tex.height, band = Mathf.Max(8, h / 6), nh = h - band;
+            var px = tex.GetPixels();
+            var o = new Color[w * nh];
+            for (int y = 0; y < nh; y++)
+            {
+                float t = y < band ? (float)y / band : 1f;
+                for (int x = 0; x < w; x++)
+                {
+                    var c = px[y * w + x];
+                    o[y * w + x] = y < band ? Color.Lerp(px[(nh + y) * w + x], c, Mathf.SmoothStep(0, 1, t)) : c;
+                }
+            }
+            tex.Reinitialize(w, nh);
+            tex.SetPixels(o);
+            tex.Apply();
         }
 
         static string StripDataUrl(string s) { int i = s.IndexOf(','); return s.StartsWith("data:") && i >= 0 ? s.Substring(i + 1) : s; }

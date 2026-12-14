@@ -64,12 +64,22 @@ Requires **Unity 2022.3** (the VRChat version).
 3. Click **New** next to **Project**. Your tattoo setup is saved in `Assets/InkLink/<avatar>/`, so you can come back to it later.
 4. Check **Skin material**: it should be the slot with the skin (InkLink picks the one with the biggest texture).
 5. Click **+ Add tattoo**, drop a **PNG** into **Image** (a transparent background works best), or press **✨ AI** to generate one.
-6. Choose a **Body part** and a **Shape**, then move it with the sliders while you watch the Scene view.
+6. Choose a **Body part** and a **Shape**, then place it **right on the avatar in the Scene view**: drag the **white ball** to slide it over the skin, the **orange ring** to rotate it and the **blue square** to resize it (Ctrl+Z undoes). The sliders still work for fine-tuning.
 7. Tick **Tattoo layer (sharpest)** for the best quality (PC avatars), then **Apply to avatar**. Upload as usual.
 
 To go back, click **Restore original**. To change something later, open the project, edit and **Apply** again; InkLink overwrites only its own files.
 
+New here? The **Getting started** checklist at the top of the window shows the next step and warns you early if something is missing (e.g. VRCFury for in-game toggles).
+
 **Tip:** **Hide clothes while editing** hides everything except the body in the Scene view (nothing is saved), and **↶ Back / ↷ Forward** undo and redo every change.
+
+---
+
+## Presets: reuse and share tattoos
+
+- **💾 Save as preset** saves *this tattoo* or *all tattoos* with every setting (image, body part, place, size, glow…) to `Assets/InkLink/Presets`.
+- **📂 Add from preset** puts them on the avatar you're working on, in one click. Placement is stored per body part, so it carries over to other avatars. Path tattoos keep their clicked points; check them on a different body.
+- **📂 Add from preset → Share a preset (.unitypackage)** exports the preset with its images, ready to send to a friend who has InkLink.
 
 ---
 
@@ -248,9 +258,9 @@ Generate tattoo designs on your own PC: free, private, no account. Open it with 
 
 1. Install [Stable Diffusion WebUI Forge](https://github.com/lllyasviel/stable-diffusion-webui-forge) or AUTOMATIC1111 and start it with **`--api`** (in `webui-user.bat`: `set COMMANDLINE_ARGS=--api`). Pick an **SDXL** model in its Checkpoint list; general SDXL models such as DreamShaper XL work well. Fast *Turbo / Lightning* models are detected and get the right settings automatically.
 2. Press **Connect**.
-3. Choose a **Style**: Traditional, Neo-traditional, Blackwork, Fine line, Japanese, Tribal, Graffiti/comic, Watercolor, Biomechanical, Dotwork/geometric, Cyberpunk/neon, Lettering or Custom.
+3. Choose a **Style**: Traditional, Neo-traditional, Blackwork, Fine line, Japanese, Tribal, Graffiti/comic, Watercolor, Biomechanical, Dotwork/geometric, Cyberpunk/neon, Realism (black & grey), Chicano, Trash polka, Sketch, Ornamental/mandala, Anime/manga, Lettering or Custom.
 4. Describe the design **in English**: *what* it shows, not *where* it goes ("dragon wrapped around a sword", "skull with roses and lightning").
-5. Pick a **Shape** (*Tall* for sleeves, legs and spine pieces, *Wide* for chest and shoulders) and the number of **Variants**, then **Generate**.
+5. Pick a **Shape** (*Tall* for sleeves, legs and spine pieces, *Wide* for chest and shoulders, *Path strip* for a seamless piece that repeats along a [Path](#-path-shape-snakes-vines-and-chains-over-the-whole-body): snake scales, chains, vines) and the number of **Variants**, then **Generate**.
 6. Click the best one, then **Use as tattoo**. The white background is removed (ink-on-paper unmixing, so colours stay true), the image is cropped and saved to `Assets/InkLink Tattoos/AI`, and it's added to Tattoo Studio on the body part you're working on.
 
 The AI draws a flat design, like a tattoo artist's paper stencil. Placing it on the body is InkLink's job. For really big pieces (leg → body → arm), generate 2–3 parts and place them as separate tattoos, like real artists do.
@@ -301,8 +311,8 @@ Everything runs in the Unity editor and takes milliseconds. Only the optional AI
 - [x] One-click in-game toggles (VRCFury)
 - [x] Glowing / AudioLink tattoos
 - [ ] In-game toggles with Modular Avatar
-- [ ] Drag the tattoo directly on the avatar in the Scene view
-- [ ] Presets (sleeve, back piece, band)
+- [x] Drag the tattoo directly on the avatar in the Scene view
+- [x] Presets: save, reuse and share tattoos
 - [ ] Quest-compatible tattoo layer
 
 ## Feedback

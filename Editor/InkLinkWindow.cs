@@ -37,7 +37,7 @@ namespace InkLink
             Repaint();
         }
 
-        public static bool AddTattooImage(Texture2D image, string name)
+        public static bool AddTattooImage(Texture2D image, string name, bool asPathStrip = false)
         {
             var w = HasOpenInstances<InkLinkWindow>() ? GetWindow<InkLinkWindow>(false, null, false) : null;
             if (!w || !w.project) return false;
@@ -45,6 +45,7 @@ namespace InkLink
             var sel = w.project.layers.Count > 0 ? w.project.layers[Mathf.Clamp(w.selectedLayer, 0, w.project.layers.Count - 1)] : null;
             var l = new InkLayer { name = name, image = image };
             if (sel != null) { l.bone = sel.bone; l.mode = sel.mode; l.around = sel.around; l.along = sel.along; }   // start where you're working
+            if (asPathStrip) { l.mode = InkShape.Path; l.pathRepeat = true; l.spread = 5; l.widthCm = 6f; }
             w.project.layers.Add(l);
             EditorUtility.SetDirty(w.project);
             w.so?.Update();
@@ -155,6 +156,63 @@ namespace InkLink
 
         void DisposeBaker() { baker?.Dispose(); baker = null; }
 
+        // ---------------------------------------------------------------- getting started (checklist for first-time users)
+        static bool? _hasVRCFury, _hasAudioLink;
+        static bool HasType(string fullName) => AppDomain.CurrentDomain.GetAssemblies().Any(a => { try { return a.GetType(fullName, false) != null; } catch { return false; } });
+        static bool HasVRCFury => _hasVRCFury ??= HasType("VF.Model.VRCFury");
+        static bool HasAudioLink => _hasAudioLink ??= AssetDatabase.IsValidFolder("Packages/com.llealloo.audiolink") || HasType("AudioLink.AudioLink") || HasType("VRCAudioLink.AudioLink");
+
+        static bool ShowGuide
+        {
+            get => EditorPrefs.GetBool("InkLink.ShowGuide", true);
+            set => EditorPrefs.SetBool("InkLink.ShowGuide", value);
+        }
+
+        void DrawGettingStarted()
+        {
+            bool hasImage = project && project.layers.Any(x => x != null && x.image);
+            bool applied = project && (project.outputMaterial || project.overlayMeshes.Count > 0);
+            var steps = new (bool done, string text)[]
+            {
+                (avatar && avatar.isHuman, "Drag your avatar (Humanoid rig) into Avatar."),
+                (body, "Check Body mesh: the mesh with the skin (picked for you)."),
+                (project, "Create a tattoo project (one per avatar, saved in Assets/InkLink)."),
+                (hasImage, "+ Add tattoo and drop in a PNG (transparent background), or make one with ✨ AI."),
+                (hasImage && SceneHandles, "Pick the body part, then drag the tattoo on the avatar in the Scene view (ball = move, ring = rotate, square = size)."),
+                (applied, "Apply to avatar, then upload as usual. Your original files are never changed."),
+            };
+            int done = 0; while (done < steps.Length && steps[done].done) done++;
+            bool all = done == steps.Length;
+            bool show = EditorGUILayout.Foldout(ShowGuide, all ? "Getting started ✔" : $"Getting started ({done}/{steps.Length})", true);
+            if (show != ShowGuide) ShowGuide = show;
+            if (show)
+            {
+                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                {
+                    for (int i = 0; i < steps.Length; i++)
+                    {
+                        var style = new GUIStyle(EditorStyles.wordWrappedMiniLabel) { richText = true };
+                        string mark = i < done ? "<color=#4cd964>✔</color>" : i == done ? "<b>➜</b>" : "  ";
+                        string text = i == done ? $"<b>{steps[i].text}</b>" : steps[i].text;
+                        EditorGUILayout.LabelField($"{mark} {i + 1}. {text}", style);
+                    }
+                    if (GUILayout.Button("Full guide with pictures (GitHub)", EditorStyles.miniButton))
+                        Application.OpenURL("https://github.com/xXAshkaXx/InkLink#readme");
+                }
+            }
+
+            // things that will bite later: say it now, with the fix
+            if (project && project.tattooLayer && project.menuToggles && !HasVRCFury)
+                EditorGUILayout.HelpBox("In-game toggles need VRCFury, and it isn't in this project. Add VRCFury in VCC (vrcfury.com), or untick the menu toggles. " +
+                                        "Without it the tattoos still show, but can't be switched in game and won't follow outfit blendshapes.", MessageType.Warning);
+            if (project && project.tattooLayer && !HasAudioLink && project.layers.Any(x => x != null && x.enabled && x.glow && x.audioLink && !x.ignoreMusic))
+                EditorGUILayout.HelpBox("AudioLink isn't in this project, so the music effects can't be previewed here. In VRChat they still work in worlds with AudioLink. " +
+                                        "To preview, add AudioLink in VCC.", MessageType.Info);
+            if (project && project.originalMaterial && project.originalMaterial.shader &&
+                !project.originalMaterial.HasProperty(project.textureProperty))
+                EditorGUILayout.HelpBox($"The skin material's shader ({project.originalMaterial.shader.name}) has no '{project.textureProperty}' texture. Pick the right skin texture below.", MessageType.Warning);
+        }
+
         // ---------------------------------------------------------------- GUI
         void OnGUI()
         {
@@ -168,6 +226,7 @@ namespace InkLink
                 if (GUILayout.Button(new GUIContent("?", "Open the InkLink guide on GitHub"), EditorStyles.miniButton, GUILayout.Width(22)))
                     Application.OpenURL("https://github.com/xXAshkaXx/InkLink#readme");
             }
+            DrawGettingStarted();
 
             EditorGUI.BeginChangeCheck();
             avatar = (Animator)EditorGUILayout.ObjectField(new GUIContent("Avatar", "The avatar root (needs a Humanoid rig)."), avatar, typeof(Animator), true);
@@ -360,6 +419,7 @@ namespace InkLink
                     if (GUILayout.Button("Delete")) { layers.DeleteArrayElementAtIndex(selectedLayer); selectedLayer = Mathf.Max(0, selectedLayer - 1); }
                 }
             }
+            DrawPresetButtons(layers.arraySize);
             if (layers.arraySize == 0) { EditorGUILayout.HelpBox("Add a tattoo, drop in a PNG (transparent background works best) and pick a body part.", MessageType.Info); return; }
 
             selectedLayer = Mathf.Clamp(selectedLayer, 0, layers.arraySize - 1);
@@ -399,6 +459,9 @@ namespace InkLink
                 else
                 {
                     if (drawingPath) { drawingPath = false; SceneView.RepaintAll(); }
+                    bool sh = EditorGUILayout.ToggleLeft(new GUIContent("✋ Move with the mouse in the Scene view",
+                        "Drag the white ball to slide the tattoo over the skin, the ring to rotate it, the square to resize it."), SceneHandles);
+                    if (sh != SceneHandles) { SceneHandles = sh; SceneView.RepaintAll(); }
                     Prop(el, "along", "Along (0 = top/start, 1 = end)");
                     Prop(el, "around", "Around (°, 0 = front)");
                     Prop(el, "sidewaysCm", "Left / right (cm)");
@@ -1048,6 +1111,104 @@ namespace InkLink
             }
         }
 
+        // ---------------------------------------------------------------- presets
+        const string PresetFolder = "Assets/InkLink/Presets";
+
+        void DrawPresetButtons(int count)
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                using (new EditorGUI.DisabledScope(count == 0))
+                    if (GUILayout.Button(new GUIContent("💾 Save as preset", "Save this tattoo (or all of them) with every setting, to put on another avatar in one click.")))
+                    {
+                        var m = new GenericMenu();
+                        m.AddItem(new GUIContent("This tattoo"), false, () => SavePreset(new List<int> { selectedLayer }));
+                        m.AddItem(new GUIContent($"All tattoos ({count})"), false, () => SavePreset(Enumerable.Range(0, project.layers.Count).ToList()));
+                        m.ShowAsContext();
+                    }
+                if (GUILayout.Button(new GUIContent("📂 Add from preset", "Add tattoos from a saved preset (from any avatar).")))
+                {
+                    var m = new GenericMenu();
+                    var guids = AssetDatabase.FindAssets("t:InkLinkPreset");
+                    foreach (var g in guids)
+                    {
+                        var path = AssetDatabase.GUIDToAssetPath(g);
+                        var p = AssetDatabase.LoadAssetAtPath<InkLinkPreset>(path);
+                        if (!p) continue;
+                        string label = path.StartsWith(PresetFolder + "/") ? path.Substring(PresetFolder.Length + 1) : path;
+                        label = label.Replace(".asset", "") + $"  ({p.layers.Count})";
+                        m.AddItem(new GUIContent(label.Replace("/", "∕")), false, () => AddFromPreset(p));
+                    }
+                    if (guids.Length == 0) m.AddDisabledItem(new GUIContent("No presets yet - save one first"));
+                    m.AddSeparator("");
+                    m.AddItem(new GUIContent("Share a preset (.unitypackage)..."), false, ExportPreset);
+                    m.ShowAsContext();
+                }
+            }
+        }
+
+        void SavePreset(List<int> which)
+        {
+            so.ApplyModifiedProperties();
+            if (!AssetDatabase.IsValidFolder("Assets/InkLink")) AssetDatabase.CreateFolder("Assets", "InkLink");
+            if (!AssetDatabase.IsValidFolder(PresetFolder)) AssetDatabase.CreateFolder("Assets/InkLink", "Presets");
+            string suggested = which.Count == 1 ? project.layers[which[0]].name : (avatar ? avatar.name : "My") + " tattoos";
+            foreach (var ch in System.IO.Path.GetInvalidFileNameChars()) suggested = suggested.Replace(ch, '_');
+            var path = EditorUtility.SaveFilePanelInProject("Save InkLink preset", suggested, "asset", "Where to save the preset", PresetFolder);
+            if (string.IsNullOrEmpty(path)) return;
+            var preset = AssetDatabase.LoadAssetAtPath<InkLinkPreset>(path);
+            bool isNew = !preset;
+            if (isNew) preset = CreateInstance<InkLinkPreset>();
+            preset.layers = which.Where(i => i >= 0 && i < project.layers.Count).Select(i => project.layers[i].Clone()).ToList();
+            preset.note = $"Saved from {(avatar ? avatar.name : "an avatar")} on {DateTime.Now:yyyy-MM-dd}.";
+            if (isNew) AssetDatabase.CreateAsset(preset, path); else EditorUtility.SetDirty(preset);
+            AssetDatabase.SaveAssets();
+            EditorGUIUtility.PingObject(preset);
+            ShowNotification(new GUIContent($"Preset saved ({preset.layers.Count})"));
+        }
+
+        void AddFromPreset(InkLinkPreset p)
+        {
+            if (!p || p.layers.Count == 0) return;
+            so.ApplyModifiedProperties();
+            Undo.RecordObject(project, "InkLink add from preset");
+            bool path = false;
+            foreach (var l in p.layers)
+            {
+                if (l == null) continue;
+                var c = l.Clone();
+                if (avatar && !avatar.GetBoneTransform(c.bone)) c.bone = HumanBodyBones.Chest;   // that body part doesn't exist here
+                path |= c.mode == InkShape.Path;
+                project.layers.Add(c);
+            }
+            selectedLayer = project.layers.Count - 1;
+            EditorUtility.SetDirty(project);
+            so.Update();
+            dirty = true;
+            Repaint(); SceneView.RepaintAll();
+            if (path) EditorUtility.DisplayDialog("InkLink", "The preset has a Path tattoo. Its points were clicked on another avatar: check the path in the Scene view and drag the points onto this body if needed.", "OK");
+            ShowNotification(new GUIContent($"Added {p.layers.Count} from preset"));
+        }
+
+        static void ExportPreset()
+        {
+            var start = AssetDatabase.IsValidFolder(PresetFolder) ? System.IO.Path.GetFullPath(PresetFolder) : Application.dataPath;
+            var file = EditorUtility.OpenFilePanel("Preset to share", start, "asset");
+            if (string.IsNullOrEmpty(file)) return;
+            file = file.Replace('\\', '/');
+            string root = Application.dataPath.Replace('\\', '/');
+            if (!file.StartsWith(root)) { EditorUtility.DisplayDialog("InkLink", "Pick a preset inside this project's Assets folder.", "OK"); return; }
+            string asset = "Assets" + file.Substring(root.Length);
+            if (!AssetDatabase.LoadAssetAtPath<InkLinkPreset>(asset)) { EditorUtility.DisplayDialog("InkLink", "That file is not an InkLink preset.", "OK"); return; }
+            var outFile = EditorUtility.SaveFilePanel("Save .unitypackage", Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+                System.IO.Path.GetFileNameWithoutExtension(asset) + " (InkLink preset)", "unitypackage");
+            if (string.IsNullOrEmpty(outFile)) return;
+            // the preset + its images, nothing else (no scripts: the other person has InkLink already)
+            var deps = AssetDatabase.GetDependencies(asset, true).Where(d => !d.EndsWith(".cs") && !d.StartsWith("Packages/")).ToArray();
+            AssetDatabase.ExportPackage(deps, outFile, ExportPackageOptions.Default);
+            EditorUtility.RevealInFinder(outFile);
+        }
+
         // ---------------------------------------------------------------- scene view helpers
         void OnSceneGUI(SceneView sv)
         {
@@ -1064,8 +1225,123 @@ namespace InkLink
             Handles.color = new Color(0.2f, 1f, 0.4f, 0.9f);
             Handles.DrawLine(f.origin, f.origin + f.axis * f.length, 2f);
             Handles.DrawWireDisc(center, up, r);
-            Handles.DrawLine(center, center + dir * r * 1.6f, 3f);
-            Handles.Label(center + dir * r * 1.7f, l.name);
+            if (!SceneHandles)
+            {
+                Handles.DrawLine(center, center + dir * r * 1.6f, 3f);
+                Handles.Label(center + dir * r * 1.7f, l.name);
+                return;
+            }
+            TattooHandles(l, f, r);
+        }
+
+        // ---------------------------------------------------------------- drag / rotate / resize in the Scene view
+        static bool SceneHandles
+        {
+            get => EditorPrefs.GetBool("InkLink.SceneHandles", true);
+            set => EditorPrefs.SetBool("InkLink.SceneHandles", value);
+        }
+
+        void EditLayer(string undoName, Action<InkLayer> change)
+        {
+            so.ApplyModifiedProperties();
+            Undo.RecordObject(project, undoName);
+            change(project.layers[selectedLayer]);
+            EditorUtility.SetDirty(project);
+            so.Update();
+            dirty = true;
+            Repaint(); SceneView.RepaintAll();
+        }
+
+        /// <summary>Where the tattoo's centre sits on the skin (incl. the left/right and up/down shifts), and which way the skin faces there.</summary>
+        bool TattooCentre(InkLayer l, InkLinkBaker.Frame f, float r, out Vector3 pos, out Vector3 nrm)
+        {
+            var upU = f.axis * f.upSign;
+            float ang = l.around * Mathf.Deg2Rad - (l.sidewaysCm / 100f) / Mathf.Max(r, 0.01f);   // image right = towards smaller angles
+            var d = Mathf.Cos(ang) * f.fwd + Mathf.Sin(ang) * f.side;
+            var onAxis = f.origin + f.axis * (l.along * f.length) + upU * (l.upDownCm / 100f);
+            float reach = r * 4f + 0.3f;
+            if (baker.RaycastBody(new Ray(onAxis + d * reach, -d), out pos)) { nrm = d; return true; }
+            pos = onAxis + d * r; nrm = d;
+            return false;
+        }
+
+        static float AlongOf(Vector3 p, InkLinkBaker.Frame f) => Vector3.Dot(p - f.origin, f.axis) / Mathf.Max(f.length, 1e-4f);
+        static float AroundOf(Vector3 p, InkLinkBaker.Frame f)
+        {
+            var q = p - f.origin;
+            return Mathf.Atan2(Vector3.Dot(q, f.side), Vector3.Dot(q, f.fwd)) * Mathf.Rad2Deg;
+        }
+
+        void TattooHandles(InkLayer l, InkLinkBaker.Frame f, float r)
+        {
+            TattooCentre(l, f, r, out var c, out var n);
+            var upU = f.axis * f.upSign;
+            float a = l.around * Mathf.Deg2Rad;
+            var t = -Mathf.Sin(a) * f.fwd + Mathf.Cos(a) * f.side;
+            float rs = Mathf.Sin(l.rotation * Mathf.Deg2Rad), rc = Mathf.Cos(l.rotation * Mathf.Deg2Rad);
+            var right = (rc * -t + rs * upU).normalized;          // the image's right, as the viewer sees it
+            var imgUp = (-rs * -t + rc * upU).normalized;
+            float W = l.WidthMeters, H = l.HeightMeters;
+            var lift = n * 0.004f;
+            var hw = right * W * 0.5f; var hh = imgUp * H * 0.5f;
+            var rect = new[] { c - hw - hh + lift, c + hw - hh + lift, c + hw + hh + lift, c - hw + hh + lift };
+            Handles.DrawSolidRectangleWithOutline(rect, new Color(0.2f, 1f, 0.4f, 0.06f), new Color(0.2f, 1f, 0.4f, 0.9f));
+            Handles.DrawLine(c + lift, c + hh * 1.15f + lift, 2f);   // "up" of the image
+            Handles.Label(c + hh * 1.25f + lift, l.name);
+
+            // 1) move: drag the ball over the skin
+            float size = HandleUtility.GetHandleSize(c);
+            Handles.color = Color.white;
+            EditorGUI.BeginChangeCheck();
+            var np = Handles.FreeMoveHandle(c + lift, size * 0.07f, Vector3.zero, Handles.SphereHandleCap);
+            if (EditorGUI.EndChangeCheck())
+            {
+                var ray = HandleUtility.GUIPointToWorldRay(HandleUtility.WorldToGUIPoint(np));
+                if (baker.RaycastBody(ray, out var hit))
+                {
+                    float dAlong = AlongOf(hit, f) - AlongOf(c, f);
+                    float dAround = Mathf.DeltaAngle(AroundOf(c, f), AroundOf(hit, f));
+                    EditLayer("InkLink move tattoo", x =>
+                    {
+                        x.along = Mathf.Clamp(x.along + dAlong, -0.5f, 1.5f);
+                        x.around = Mathf.DeltaAngle(0f, x.around + dAround);
+                    });
+                }
+            }
+
+            // 2) rotate: the ring round the tattoo
+            float ringR = Mathf.Max(W, H) * 0.6f + size * 0.05f;
+            Handles.color = new Color(1f, 0.75f, 0.2f, 0.9f);
+            EditorGUI.BeginChangeCheck();
+            var q = Handles.Disc(Quaternion.LookRotation(n, imgUp), c + lift, n, ringR, false, 0f);
+            if (EditorGUI.EndChangeCheck())
+            {
+                var newUp = q * Vector3.up;
+                float delta = Vector3.SignedAngle(imgUp, newUp, n) * Mathf.Sign(Vector3.SignedAngle(right, imgUp, n));
+                if (Mathf.Abs(delta) > 0.01f)
+                    EditLayer("InkLink rotate tattoo", x => x.rotation = Mathf.DeltaAngle(0f, x.rotation + delta));
+            }
+
+            // 3) resize: the square at the top-right corner
+            Handles.color = new Color(0.3f, 0.8f, 1f, 0.95f);
+            var corner = rect[2];
+            EditorGUI.BeginChangeCheck();
+            var nc = Handles.FreeMoveHandle(corner, size * 0.05f, Vector3.zero, Handles.CubeHandleCap);
+            if (EditorGUI.EndChangeCheck())
+            {
+                // project onto the tattoo's plane and compare the distance from the centre
+                var plane = new Plane(n, c + lift);
+                var ray = HandleUtility.GUIPointToWorldRay(HandleUtility.WorldToGUIPoint(nc));
+                if (plane.Raycast(ray, out float enter))
+                {
+                    float before = (corner - (c + lift)).magnitude, after = (ray.GetPoint(enter) - (c + lift)).magnitude;
+                    if (before > 1e-4f)
+                    {
+                        float k = after / before;
+                        EditLayer("InkLink resize tattoo", x => x.scale = Mathf.Clamp(x.scale * k, 0.1f, 25f));
+                    }
+                }
+            }
         }
     }
 }
