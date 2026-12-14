@@ -4,6 +4,8 @@
 - **Place tattoos with the mouse** in the Scene view: drag the white ball to slide the tattoo over the skin, the orange ring to rotate it, the blue square to resize it. A green frame shows its size. Undo works; switch it off with *Move with the mouse in the Scene view*.
 - **Presets**: 💾 save one tattoo or all of them with every setting, 📂 add them to any avatar in one click, and share a preset with its images as a .unitypackage.
 - **Getting started** checklist at the top of Tattoo Studio: shows the next step and warns early when VRCFury (in-game toggles) or AudioLink (music preview) is missing, or the skin texture property is wrong.
+- **Hide clothes while editing** now also works on avatars whose clothes are part of the body mesh and switched by blendshapes (e.g. Reina: Pants, Jacket, Bikini). They are tucked away in the Scene view only; the real weights come back when you switch it off, before Apply and before the scene is saved.
+- Fixed: a leftover preview after a script reload could show grey patches on the avatar.
 - AI Designer: 6 new styles (Realism black & grey, Chicano, Trash polka, Sketch, Ornamental/mandala, Anime/manga) and **Shape: Path strip**, a seamless piece that repeats along a Path. It's added as a Path tattoo with Repeat on, so a snake body needs no straightening.
 
 ## 0.6.3 (2026-12-14)

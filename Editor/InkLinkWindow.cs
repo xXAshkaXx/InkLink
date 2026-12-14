@@ -61,14 +61,23 @@ namespace InkLink
         void OnEnable()
         {
             SceneView.duringSceneGui += OnSceneGUI;
+            UnityEditor.SceneManagement.EditorSceneManager.sceneSaving += OnSceneSaving;
+            UnityEditor.SceneManagement.EditorSceneManager.sceneSaved += OnSceneSaved;
             EditorApplication.update += PreviewTick;
             Undo.undoRedoPerformed += MarkDirty;
             if (!avatar) TryPickFromSelection();
+            // a preview overlay left behind by a script reload (its window state is gone) would hang on the avatar
+            // with lost textures: remove such orphans, the preview is rebuilt right away
+            foreach (var go in Resources.FindObjectsOfTypeAll<GameObject>())
+                if (go && go.name == "InkLink preview" && go.hideFlags == HideFlags.HideAndDontSave && go != previewGo) DestroyImmediate(go);
+            dirty = true;
         }
 
         void OnDisable()
         {
             SceneView.duringSceneGui -= OnSceneGUI;
+            UnityEditor.SceneManagement.EditorSceneManager.sceneSaving -= OnSceneSaving;
+            UnityEditor.SceneManagement.EditorSceneManager.sceneSaved -= OnSceneSaved;
             EditorApplication.update -= PreviewTick;
             Undo.undoRedoPerformed -= MarkDirty;
             SetBodyOnly(false);
@@ -104,12 +113,69 @@ namespace InkLink
         {
             foreach (var r in hidden) if (r) r.forceRenderingOff = false;
             hidden.Clear();
+            RestoreClothShapes();
             bodyOnly = on && avatar && body;
-            if (!bodyOnly) { SceneView.RepaintAll(); return; }
+            if (!bodyOnly) { SceneView.RepaintAll(); dirty = true; return; }
             foreach (var r in avatar.GetComponentsInChildren<Renderer>(false))
                 if (r != body && r != previewSmr && !IsTattooLayer(r) && !r.forceRenderingOff) { r.forceRenderingOff = true; hidden.Add(r); }
+            HideClothShapes();
+            dirty = true;
             SceneView.RepaintAll();
         }
+
+        // ---- clothes that are part of the body mesh and switched by blendshapes (e.g. Reina: "Pants", "Jacket", "Bikini") ----
+        // The blendshape is set to the value that tucks the clothing away (found from its shape: moving into the body = hides).
+        // The original weights come back when this is switched off, the window closes, before Apply and before the scene is saved.
+        static readonly string[] ClothWords = { "pants", "jacket", "bikini", "panty", "panties", "shirt", "tshirt", "bra", "sock", "socks",
+            "shoe", "shoes", "boot", "boots", "skirt", "hoodie", "dress", "shorts", "cloth", "clothes", "outfit", "stocking", "stockings", "coat",
+            "sweater", "bodysuit", "swimsuit", "underwear", "glove", "gloves", "jeans", "leggings", "vest", "sleeve", "sleeves" };
+        readonly Dictionary<int, float> shapeBackup = new Dictionary<int, float>();
+        SkinnedMeshRenderer shapeBackupRenderer;
+
+        static bool IsClothShape(string name)
+        {
+            var tokens = System.Text.RegularExpressions.Regex.Split(name.ToLowerInvariant(), "[^a-z]+");
+            return tokens.Any(t => t.Length > 0 && ClothWords.Contains(t));
+        }
+
+        void HideClothShapes()
+        {
+            var mesh = body ? body.sharedMesh : null;
+            if (!mesh || mesh.blendShapeCount == 0) return;
+            var nrm = mesh.normals;
+            var dv = new Vector3[mesh.vertexCount];
+            for (int i = 0; i < mesh.blendShapeCount; i++)
+            {
+                if (!IsClothShape(mesh.GetBlendShapeName(i))) continue;
+                int last = mesh.GetBlendShapeFrameCount(i) - 1;
+                if (last < 0) continue;
+                mesh.GetBlendShapeFrameVertices(i, last, dv, null, null);
+                double inward = 0; int moved = 0;
+                for (int v = 0; v < dv.Length && v < nrm.Length; v++)
+                {
+                    if (dv[v].sqrMagnitude < 1e-12f) continue;
+                    inward += Vector3.Dot(dv[v], nrm[v]); moved++;
+                }
+                if (moved == 0) continue;
+                float full = mesh.GetBlendShapeFrameWeight(i, last);
+                float hide = inward < 0 ? full : 0f;          // the shape pushes the clothing into the body -> full weight hides it
+                float now = body.GetBlendShapeWeight(i);
+                if (Mathf.Approximately(now, hide)) continue;
+                shapeBackup[i] = now;
+                body.SetBlendShapeWeight(i, hide);
+            }
+            shapeBackupRenderer = shapeBackup.Count > 0 ? body : null;
+        }
+
+        void RestoreClothShapes()
+        {
+            if (shapeBackupRenderer)
+                foreach (var kv in shapeBackup) shapeBackupRenderer.SetBlendShapeWeight(kv.Key, kv.Value);
+            shapeBackup.Clear(); shapeBackupRenderer = null;
+        }
+
+        void OnSceneSaving(UnityEngine.SceneManagement.Scene s, string path) { if (shapeBackupRenderer) RestoreClothShapes(); }
+        void OnSceneSaved(UnityEngine.SceneManagement.Scene s) { if (bodyOnly && !shapeBackupRenderer) { HideClothShapes(); dirty = true; } }
 
         static Texture2D _flatNormal;
         static Texture2D FlatNormal
@@ -237,7 +303,7 @@ namespace InkLink
 
             EditorGUI.BeginChangeCheck();
             body = (SkinnedMeshRenderer)EditorGUILayout.ObjectField(new GUIContent("Body mesh", "The skinned mesh that has the skin."), body, typeof(SkinnedMeshRenderer), true);
-            if (EditorGUI.EndChangeCheck()) { ClearPreview(); DisposeBaker(); }
+            if (EditorGUI.EndChangeCheck()) { SetBodyOnly(false); ClearPreview(); DisposeBaker(); }
             if (!body) { EditorGUILayout.EndScrollView(); return; }
 
             DrawProjectField();
@@ -282,7 +348,7 @@ namespace InkLink
 
             EditorGUI.BeginChangeCheck();
             bool b = EditorGUILayout.ToggleLeft(new GUIContent("Hide clothes while editing",
-                "Hides everything except the body mesh in the Scene view, so you can see tattoos under clothes. " +
+                "Hides everything except the body mesh in the Scene view, so you can see tattoos under clothes. Clothes inside the body mesh that have a blendshape (Pants, Jacket, Bikini...) are tucked away too. " +
                 "Only affects the editor view - nothing is saved, clothes come back when you untick this or close the window."), bodyOnly);
             if (EditorGUI.EndChangeCheck()) SetBodyOnly(b);
 
@@ -978,7 +1044,11 @@ namespace InkLink
             try
             {
                 ClearPreview();
-                var path = InkLinkApply.Apply(project, avatar, body, baker);
+                bool hid = shapeBackupRenderer;
+                if (hid) RestoreClothShapes();
+                string path;
+                try { path = InkLinkApply.Apply(project, avatar, body, baker); }
+                finally { if (hid) HideClothShapes(); }
                 dirty = true;
                 EditorGUIUtility.PingObject(AssetDatabase.LoadAssetAtPath<Texture2D>(path));
             }
