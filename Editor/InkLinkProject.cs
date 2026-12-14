@@ -309,5 +309,20 @@ namespace InkLink
         public Mesh overlayMesh;                       // (old single-mesh layer, cleaned up on Apply)
         public List<Mesh> overlayMeshes = new List<Mesh>();
         public List<Material> overlayMaterials = new List<Material>();
+        [HideInInspector] public string handledState = "";   // StateHash at the last Apply / Restore
+        [HideInInspector] public bool applied;               // last action was Apply (true) or Restore (false)
+
+        /// <summary>Fingerprint of everything Apply uses: when it differs from handledState, the avatar isn't up to date.</summary>
+        public string StateHash()
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.Append(originalMaterial ? originalMaterial.GetInstanceID() : 0).Append('|').Append(textureProperty).Append('|').Append(materialSlot)
+              .Append('|').Append(string.Join(",", extraSlots ?? new List<int>())).Append('|').Append(string.Join(",", hiddenProperties ?? new List<string>()))
+              .Append('|').Append(outputSize).Append(highQuality).Append(tattooLayer).Append(menuToggles).Append(menuFolder);
+            foreach (var l in layers) sb.Append('#').Append(l == null ? "" : JsonUtility.ToJson(l));
+            return Hash128.Compute(sb.ToString()).ToString();
+        }
+
+        public bool NeedsApply => layers != null && layers.Count > 0 && StateHash() != handledState;
     }
 }

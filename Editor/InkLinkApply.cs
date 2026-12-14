@@ -67,6 +67,8 @@ namespace InkLink
             body.sharedMaterials = mats;
             if (project.tattooLayer) BuildTattooLayer(project, avatar, body, baker, dir, baseTex);
             else RemoveTattooLayer(body);
+            project.handledState = project.StateHash(); project.applied = true;
+            EditorUtility.SetDirty(project); AssetDatabase.SaveAssetIfDirty(project);
             Debug.Log($"[InkLink] Applied {project.layers.Count(l => l.enabled && l.image)} tattoo(s) → {texPath}");
             return texPath;
         }
@@ -421,6 +423,8 @@ namespace InkLink
                 if (i == project.materialSlot || (project.outputMaterial && mats[i] == project.outputMaterial))
                     mats[i] = project.originalMaterial;
             body.sharedMaterials = mats;
+            project.handledState = project.StateHash(); project.applied = false;   // taken off on purpose: no "apply?" nagging
+            EditorUtility.SetDirty(project);
         }
 
         /// <summary>Same import settings as the original skin: sRGB, mipmaps, streaming mipmaps (VRChat), compression, size, Quest override.</summary>

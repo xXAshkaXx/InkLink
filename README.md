@@ -68,6 +68,8 @@ Requires **Unity 2022.3** (the VRChat version).
 6. Choose a **Body part** and a **Shape**, then place it **right on the avatar in the Scene view**: drag the **white ball** to slide it over the skin, the **orange ring** to rotate it and the **blue square** to resize it (Ctrl+Z undoes). The sliders still work for fine-tuning.
 7. Tick **Tattoo layer (sharpest)** for the best quality (PC avatars), then **Apply to avatar**. Upload as usual.
 
+Forgot to Apply? The button turns orange (**⚠ Apply to avatar**) whenever something changed, and the VRChat SDK's **Upload** asks whether to apply the tattoos first.
+
 To go back, click **Restore original**. To change something later, open the project, edit and **Apply** again; InkLink overwrites only its own files.
 
 New here? The **Getting started** checklist at the top of the window shows the next step and warns you early if something is missing (e.g. VRCFury for in-game toggles).

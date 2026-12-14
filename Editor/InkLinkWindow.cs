@@ -414,10 +414,17 @@ namespace InkLink
                 EditorUtility.SetDirty(project); so.Update();
                 ClearPreview(); dirty = true;
             }
+            bool pending = project.NeedsApply;
+            if (pending)
+                EditorGUILayout.HelpBox("Not applied yet: your latest changes are only a preview. Click Apply to avatar before you upload " +
+                                        "(the VRChat SDK's Upload also offers to apply them for you).", MessageType.Warning);
             using (new EditorGUILayout.HorizontalScope())
             {
+                var bg = GUI.backgroundColor;
+                if (pending) GUI.backgroundColor = new Color(1f, 0.6f, 0.15f);
                 using (new EditorGUI.DisabledScope(baker == null || project.layers.Count == 0))
-                    if (GUILayout.Button(new GUIContent("Apply to avatar", "Saves a new texture + material copy and puts it on the avatar. Your original files are not touched."), GUILayout.Height(28))) Apply();
+                    if (GUILayout.Button(new GUIContent(pending ? "⚠ Apply to avatar" : "Apply to avatar", "Saves a new texture + material copy and puts it on the avatar. Your original files are not touched."), GUILayout.Height(28))) Apply();
+                GUI.backgroundColor = bg;
                 using (new EditorGUI.DisabledScope(!project.originalMaterial))
                     if (GUILayout.Button(new GUIContent("Restore original", "Puts the original material back on the avatar."), GUILayout.Height(28))) RestoreOriginal();
             }

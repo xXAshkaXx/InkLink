@@ -18,6 +18,11 @@
             "name": "com.vrcfury.vrcfury",
             "expression": "1.0.0",
             "define": "INKLINK_VRCFURY"
+        },
+        {
+            "name": "com.vrchat.base",
+            "expression": "3.0.0",
+            "define": "INKLINK_VRCSDK"
         }
     ],
     "noEngineReferences": false

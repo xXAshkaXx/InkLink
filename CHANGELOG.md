@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.2 (2026-12-14)
+- **Never forget Apply again**: when tattoos changed since the last Apply, Tattoo Studio shows a warning and an orange **⚠ Apply to avatar** button. And when you press **Upload** in the VRChat SDK with tattoos not applied, InkLink asks: *Apply and upload* / *Cancel upload* / *Upload without*.
+
 ## 0.8.1 (2026-12-14)
 - Fixed: tattoos didn't show on a **face / head** whose material is drawn later than the skin (e.g. Reina's face, render queue 2450): the Tattoo layer is now always drawn after the materials it lies on. Tick the face material under *Also tattoo on* to tattoo it.
 
