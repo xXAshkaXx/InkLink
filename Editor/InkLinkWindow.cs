@@ -1411,7 +1411,7 @@ namespace InkLink
             var lift = n * 0.004f;
             var hw = right * W * 0.5f; var hh = imgUp * H * 0.5f;
             var rect = new[] { c - hw - hh + lift, c + hw - hh + lift, c + hw + hh + lift, c - hw + hh + lift };
-            Handles.DrawSolidRectangleWithOutline(rect, new Color(0.2f, 1f, 0.4f, 0.06f), new Color(0.2f, 1f, 0.4f, 0.9f));
+            Handles.DrawSolidRectangleWithOutline(rect, Color.clear, new Color(0.2f, 1f, 0.4f, 0.9f));   // no fill: it would tint the tattoo
             Handles.DrawLine(c + lift, c + hh * 1.15f + lift, 2f);   // "up" of the image
             Handles.Label(c + hh * 1.25f + lift, l.name);
 
