@@ -591,8 +591,8 @@ namespace InkLink
                 if (nw != white) EditorPrefs.SetBool("InkLink.AnimRemoveWhite", nw);
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    if (GUILayout.Button(new GUIContent("Make from GIF…", "Pick a .gif file: its frames become this tattoo's animation."))) MakeAnimation(true, nw);
-                    if (GUILayout.Button(new GUIContent("Make from a folder of images", "Click one frame image in the Project window (or Ctrl-click several): all images in its folder become the frames, in name order."))) MakeAnimation(false, nw);
+                    if (GUILayout.Button(new GUIContent("Make from GIF…", "Pick a .gif file: its frames become this tattoo's animation."))) { bool w2 = nw; EditorApplication.delayCall += () => MakeAnimation(true, w2); }
+                    if (GUILayout.Button(new GUIContent("Make from a folder of images", "Click one frame image in the Project window (or Ctrl-click several): all images in its folder become the frames, in name order."))) { bool w2 = nw; EditorApplication.delayCall += () => MakeAnimation(false, w2); }
                 }
                 if (!on) { EditorGUILayout.LabelField("Tip: GIFs of eyes, fire, hearts... from giphy.com / tenor.com work great.", EditorStyles.wordWrappedMiniLabel); return; }
                 EditorGUILayout.LabelField($"{el.FindPropertyRelative("animFrames").intValue} frames " +

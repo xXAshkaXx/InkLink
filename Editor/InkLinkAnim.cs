@@ -40,17 +40,12 @@ namespace InkLink
             var atlas = new Texture2D(fw * cols, fh * rows, TextureFormat.RGBA32, false);
             var clear = new Color32[atlas.width * atlas.height];
             atlas.SetPixels32(clear);
-            var rt = RenderTexture.GetTemporary(fw, fh, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-            var prev = RenderTexture.active;
             for (int i = 0; i < n; i++)
             {
                 int c = i % cols, r = i / cols;
-                Graphics.Blit(frames[i], rt);
-                RenderTexture.active = rt;
-                atlas.ReadPixels(new Rect(0, 0, fw, fh), c * fw, (rows - 1 - r) * fh);   // frame 0 = top-left
+                var px = FramePixels(frames[i], fw, fh);   // CPU: keeps the transparency exactly
+                atlas.SetPixels32(c * fw, (rows - 1 - r) * fh, fw, fh, px);   // frame 0 = top-left
             }
-            RenderTexture.active = prev;
-            RenderTexture.ReleaseTemporary(rt);
             atlas.Apply();
             if (removeWhite) InkLinkAI.RemoveWhite(atlas);
 
@@ -70,6 +65,38 @@ namespace InkLink
                 imp.SaveAndReimport();
             }
             return new Result { atlas = AssetDatabase.LoadAssetAtPath<Texture2D>(assetPath), cols = cols, rows = rows, frames = n, fps = fps };
+        }
+
+        /// <summary>A frame scaled to fw x fh on the CPU (bilinear, premultiplied so transparent edges don't turn dark).</summary>
+        static Color32[] FramePixels(Texture2D src, int fw, int fh)
+        {
+            Color32[] sp; int sw = src.width, sh = src.height;
+            if (src.isReadable) sp = src.GetPixels32();
+            else
+            {
+                // a copy of the file's pixels, without the GPU (whose blits can lose alpha inside editor windows)
+                var path = AssetDatabase.GetAssetPath(src);
+                var t = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                if (string.IsNullOrEmpty(path) || !File.Exists(path) || !t.LoadImage(File.ReadAllBytes(path))) { Object.DestroyImmediate(t); throw new Exception($"Can't read {src.name}."); }
+                sp = t.GetPixels32(); sw = t.width; sh = t.height;
+                Object.DestroyImmediate(t);
+            }
+            var outp = new Color32[fw * fh];
+            for (int y = 0; y < fh; y++)
+            {
+                float fy = (y + 0.5f) * sh / fh - 0.5f; int y0 = Mathf.Clamp((int)Mathf.Floor(fy), 0, sh - 1), y1 = Mathf.Min(y0 + 1, sh - 1); float ty = Mathf.Clamp01(fy - y0);
+                for (int x = 0; x < fw; x++)
+                {
+                    float fx = (x + 0.5f) * sw / fw - 0.5f; int x0 = Mathf.Clamp((int)Mathf.Floor(fx), 0, sw - 1), x1 = Mathf.Min(x0 + 1, sw - 1); float tx = Mathf.Clamp01(fx - x0);
+                    Vector4 acc = Vector4.zero;
+                    void Add(Color32 c, float w) { float a = c.a / 255f * w; acc += new Vector4(c.r / 255f * a, c.g / 255f * a, c.b / 255f * a, a); }
+                    Add(sp[y0 * sw + x0], (1 - tx) * (1 - ty)); Add(sp[y0 * sw + x1], tx * (1 - ty));
+                    Add(sp[y1 * sw + x0], (1 - tx) * ty); Add(sp[y1 * sw + x1], tx * ty);
+                    float aa = acc.w;
+                    outp[y * fw + x] = aa > 1e-4f ? new Color32((byte)(acc.x / aa * 255 + 0.5f), (byte)(acc.y / aa * 255 + 0.5f), (byte)(acc.z / aa * 255 + 0.5f), (byte)(aa * 255 + 0.5f)) : new Color32(0, 0, 0, 0);
+                }
+            }
+            return outp;
         }
 
         public static string NewAssetPath(string name)
