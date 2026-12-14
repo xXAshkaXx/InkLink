@@ -335,8 +335,10 @@ Shader "InkLink/Tattoo Layer"
             // how much of this pixel belongs to the glowing part
             float GlowWeight(float2 uv, float3 raw, float2 dx, float2 dy)
             {
-                if (_GlowArea < 0.5) return 1;
-                if (_GlowArea > 1.5) { float4 m = tex2Dgrad(_GlowMask, uv, dx, dy); return dot(m.rgb, 1.0 / 3) * m.a; }
+                // whole tattoo / mask image: the mask (white texture when none) decides; picked colours: colours AND the zone
+                float4 z = tex2Dgrad(_GlowMask, uv, dx, dy);
+                float zone = dot(z.rgb, 1.0 / 3) * z.a;
+                if (_GlowArea < 0.5 || _GlowArea > 1.5) return zone;
                 // picked colours: compare in (roughly) perceptual space
                 float3 g = sqrt(saturate(raw));
                 float4 keys[8] = { _GlowKey0, _GlowKey1, _GlowKey2, _GlowKey3, _GlowKey4, _GlowKey5, _GlowKey6, _GlowKey7 };
@@ -347,7 +349,7 @@ Shader "InkLink/Tattoo Layer"
                     float w = 1 - smoothstep(_GlowTol * 0.5, _GlowTol, d);
                     if (n < _GlowKeyCount) best = max(best, w);
                 }
-                return best;
+                return best * zone;   // only inside the painted zone (no zone = everywhere)
             }
 
             fixed4 fragGlow(v2f i) : SV_Target
