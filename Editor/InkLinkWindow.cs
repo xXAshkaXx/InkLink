@@ -162,7 +162,7 @@ namespace InkLink
         void HideClothShapes()
         {
             var mesh = body ? body.sharedMesh : null;
-            if (!mesh || mesh.blendShapeCount == 0) return;
+            if (!mesh || mesh.blendShapeCount == 0) { HideDissolvedTiles(); shapeBackupRenderer = tileBackup.Count > 0 ? body : null; return; }
             var nrm = mesh.normals;
             var dv = new Vector3[mesh.vertexCount];
             // which vertices are skin (the tattooed material slots): a shape that mostly moves skin is a body
@@ -194,7 +194,40 @@ namespace InkLink
                 shapeBackup[i] = now;
                 body.SetBlendShapeWeight(i, hide);
             }
-            shapeBackupRenderer = shapeBackup.Count > 0 ? body : null;
+            HideDissolvedTiles();
+            shapeBackupRenderer = shapeBackup.Count > 0 || tileBackup.Count > 0 ? body : null;
+        }
+
+        // ---- Poiyomi "UV Tile Dissolve" / "UV Tile Discard": avatars (e.g. Godfall) cut away the skin under socks/boots;
+        //      in game the clothing toggles animate the tiles back, in the editor they stay cut -> show them while clothes are hidden
+        readonly List<(Material mat, string prop, float value)> tileBackup = new List<(Material, string, float)>();
+        static readonly string[] TileProps = BuildTileProps();
+        static string[] BuildTileProps()
+        {
+            var l = new List<string>();
+            for (int r = 0; r < 4; r++) for (int c = 0; c < 4; c++) { l.Add($"_UVTileDissolveAlpha_Row{r}_{c}"); l.Add($"_UDIMDiscardRow{r}_{c}"); }
+            return l.ToArray();
+        }
+        void HideDissolvedTiles()
+        {
+            if (!body) return;
+            foreach (var m in body.sharedMaterials.Distinct())
+            {
+                if (!m) continue;
+                foreach (var prop in TileProps)
+                {
+                    if (!m.HasProperty(prop)) continue;
+                    float v = m.GetFloat(prop);
+                    if (v == 0f) continue;
+                    tileBackup.Add((m, prop, v));
+                    m.SetFloat(prop, 0f);
+                }
+            }
+        }
+        void RestoreDissolvedTiles()
+        {
+            foreach (var (mat, prop, value) in tileBackup) if (mat) mat.SetFloat(prop, value);
+            tileBackup.Clear();
         }
 
         void RestoreClothShapes()
@@ -202,6 +235,7 @@ namespace InkLink
             if (shapeBackupRenderer)
                 foreach (var kv in shapeBackup) shapeBackupRenderer.SetBlendShapeWeight(kv.Key, kv.Value);
             shapeBackup.Clear(); shapeBackupRenderer = null;
+            RestoreDissolvedTiles();
         }
 
         void OnSceneSaving(UnityEngine.SceneManagement.Scene s, string path) { if (shapeBackupRenderer) RestoreClothShapes(); }

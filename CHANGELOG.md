@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.4 (2026-12-14)
+- **Hide clothes** now also shows skin that the material cuts away with Poiyomi **UV Tile Dissolve / UV Tile Discard** (e.g. Godfall's lower legs under socks and boots; in game the clothing toggles bring it back). Restored when you untick it, before Apply and on save.
+
 ## 0.8.3 (2026-12-14)
 - **Hide clothes → Hidden meshes** list: if the avatar has body parts in a separate mesh (e.g. lower legs / paws) that got hidden, tick *Show …* to keep them visible. Remembered per avatar.
 
