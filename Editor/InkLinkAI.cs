@@ -102,6 +102,24 @@ namespace InkLink
         [SerializeField] int colourCount = 2;
         [SerializeField] Color[] colours = { new Color(0f, 0.9f, 1f), new Color(1f, 0.5f, 0.05f), new Color(0.62f, 0.4f, 1f), new Color(1f, 0.92f, 0.1f), Color.white };
 
+        // ---- Text (real fonts) tab
+        [SerializeField] int tab;                       // 0 = AI image, 1 = Text
+        [SerializeField] string tText = "InkLink";
+        [SerializeField] string tFont = "Arial";
+        [SerializeField] Font tFontAsset;
+        [SerializeField] FontStyle tStyle = FontStyle.Normal;
+        [SerializeField] Color tFill = Color.black;
+        [SerializeField] float tOutline;
+        [SerializeField] Color tOutlineCol = Color.white;
+        [SerializeField] float tShadow;
+        [SerializeField] Color tShadowCol = new Color(0, 0, 0, 0.6f);
+        [SerializeField] float tSpacing;
+        [SerializeField] float tArc;
+        [SerializeField] int tAlign = 1;
+        [SerializeField] string tFontFilter = "";
+        Texture2D tPreview;
+        bool tDirty = true;
+
         string status = "";
         MessageType statusType = MessageType.None;
         string modelName;
@@ -127,6 +145,7 @@ namespace InkLink
             pending?.Abort(); pending?.Dispose(); pending = null;
             foreach (var t in results) if (t) DestroyImmediate(t);
             results.Clear();
+            if (tPreview) DestroyImmediate(tPreview);
         }
 
         // ---------------------------------------------------------------- GUI
@@ -136,6 +155,9 @@ namespace InkLink
             EditorGUILayout.Space(4);
             EditorGUILayout.LabelField("InkLink  ·  AI Designer", EditorStyles.boldLabel);
             EditorGUILayout.LabelField("Generates tattoo designs on your own PC with Stable Diffusion (Forge / AUTOMATIC1111, started with --api).", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.Space(2);
+            tab = GUILayout.Toolbar(tab, new[] { "✨ AI image", "✍ Text (fonts)" }, GUILayout.Height(24));
+            if (tab == 1) { DrawTextTab(); EditorGUILayout.EndScrollView(); return; }
             showHelp = EditorGUILayout.Foldout(showHelp, "ⓘ  How to use (click me)", true);
             if (showHelp) DrawHelp();
 
@@ -247,6 +269,107 @@ namespace InkLink
                 if (GUILayout.Button("➕ Use as tattoo", GUILayout.Height(28))) Use(true);
                 if (GUILayout.Button("Save only", GUILayout.Height(28))) Use(false);
             }
+        }
+
+        // ---------------------------------------------------------------- Text (real fonts)
+        InkLinkText.Settings TextSettings() => new InkLinkText.Settings
+        {
+            text = tText, osFont = tFont, fontAsset = tFontAsset, style = tStyle, fill = tFill,
+            outline = tOutline, outlineColour = tOutlineCol, shadow = tShadow, shadowColour = tShadowCol,
+            spacing = tSpacing, arc = tArc, align = tAlign,
+        };
+
+        void DrawTextTab()
+        {
+            EditorGUILayout.LabelField("Lettering with real fonts - always spelled right, sharp, transparent background. No AI server needed.", EditorStyles.wordWrappedMiniLabel);
+            EditorGUI.BeginChangeCheck();
+            EditorGUILayout.LabelField("Text (Enter = new line)");
+            tText = EditorGUILayout.TextArea(tText, EditorStyles.textArea, GUILayout.MinHeight(36));
+
+            var all = InkLinkText.InstalledFonts;
+            tFontFilter = EditorGUILayout.TextField(new GUIContent("Find font", "Type part of a font name to shorten the list."), tFontFilter);
+            var list = string.IsNullOrEmpty(tFontFilter) ? all : all.Where(n => n.IndexOf(tFontFilter, StringComparison.OrdinalIgnoreCase) >= 0).ToArray();
+            using (new EditorGUI.DisabledScope(tFontAsset))
+            {
+                if (list.Length == 0) EditorGUILayout.LabelField("Font", "(no installed font matches)");
+                else
+                {
+                    int fi = Mathf.Max(0, Array.IndexOf(list, tFont));
+                    fi = EditorGUILayout.Popup(new GUIContent("Font", "Fonts installed in Windows. Downloaded a new one? Install it (right-click → Install), then restart Unity."), fi, list);
+                    tFont = list[fi];
+                }
+            }
+            tFontAsset = (Font)EditorGUILayout.ObjectField(new GUIContent("…or font file", "A .ttf / .otf font inside your project (wins over the list)."), tFontAsset, typeof(Font), false);
+            tStyle = (FontStyle)EditorGUILayout.EnumPopup("Style", tStyle);
+            tFill = EditorGUILayout.ColorField("Colour", tFill);
+
+            tOutline = EditorGUILayout.Slider(new GUIContent("Outline", "Thickness, % of the letter height. 0 = none."), tOutline, 0, 15);
+            if (tOutline > 0) tOutlineCol = EditorGUILayout.ColorField("  Outline colour", tOutlineCol);
+            tShadow = EditorGUILayout.Slider(new GUIContent("Shadow", "Drop shadow offset, % of the letter height. 0 = none."), tShadow, 0, 15);
+            if (tShadow > 0) tShadowCol = EditorGUILayout.ColorField("  Shadow colour", tShadowCol);
+            tSpacing = EditorGUILayout.Slider(new GUIContent("Letter spacing", "% of the letter height."), tSpacing, -10, 60);
+            bool multi = (tText ?? "").Contains('\n');
+            using (new EditorGUI.DisabledScope(multi))
+                tArc = EditorGUILayout.Slider(new GUIContent("Arc (°)", "Bends the text: + arches up (like over a chest piece), - curves down like a smile. One line only."), tArc, -270, 270);
+            if (multi) tAlign = GUILayout.Toolbar(tAlign, new[] { "Left", "Centre", "Right" });
+            if (EditorGUI.EndChangeCheck()) tDirty = true;
+
+            if (tDirty && Event.current.type == EventType.Layout)
+            {
+                tDirty = false;
+                if (tPreview) DestroyImmediate(tPreview);
+                try { tPreview = InkLinkText.Render(TextSettings(), 768); }
+                catch (Exception e) { tPreview = null; SetStatus("Couldn't draw this font: " + e.Message, MessageType.Warning); }
+            }
+
+            EditorGUILayout.Space(6);
+            if (tPreview)
+            {
+                float w = position.width - 30;
+                float hgt = Mathf.Min(w * tPreview.height / tPreview.width, 320);
+                var rect = GUILayoutUtility.GetRect(w, hgt);
+                EditorGUI.DrawRect(rect, new Color(0.93f, 0.8f, 0.74f));          // skin-ish backdrop, to judge colours
+                GUI.DrawTexture(rect, tPreview, ScaleMode.ScaleToFit, true);
+            }
+            using (new EditorGUI.DisabledScope(!tPreview))
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button("➕ Use as tattoo", GUILayout.Height(28))) SaveText(true);
+                if (GUILayout.Button("Save only", GUILayout.Height(28))) SaveText(false);
+            }
+            if (!string.IsNullOrEmpty(status)) EditorGUILayout.HelpBox(status, statusType);
+        }
+
+        void SaveText(bool addToStudio)
+        {
+            var tex = InkLinkText.Render(TextSettings(), 2048);
+            if (!tex) return;
+            string folder = "Assets/InkLink Tattoos/Text";
+            if (!AssetDatabase.IsValidFolder("Assets/InkLink Tattoos")) AssetDatabase.CreateFolder("Assets", "InkLink Tattoos");
+            if (!AssetDatabase.IsValidFolder(folder)) AssetDatabase.CreateFolder("Assets/InkLink Tattoos", "Text");
+            string slug = new string(tText.Trim().Replace('\n', ' ').Take(40).Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray()).Trim('_');
+            if (string.IsNullOrEmpty(slug)) slug = "text";
+            string path = AssetDatabase.GenerateUniqueAssetPath($"{folder}/{slug}.png");
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(path);
+            if (AssetImporter.GetAtPath(path) is TextureImporter imp)
+            {
+                imp.alphaIsTransparency = true;
+                imp.wrapMode = TextureWrapMode.Clamp;
+                imp.mipmapEnabled = true;
+                imp.anisoLevel = 8;
+                imp.maxTextureSize = 2048;
+                imp.textureCompression = TextureImporterCompression.CompressedHQ;
+                imp.SaveAndReimport();
+            }
+            var asset = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            EditorGUIUtility.PingObject(asset);
+            if (!addToStudio) { SetStatus($"Saved to {path}", MessageType.Info); return; }
+            if (InkLinkWindow.AddTattooImage(asset, tText.Trim().Replace('\n', ' '), false))
+                SetStatus($"Added to Tattoo Studio as a new tattoo ✔  (saved to {path})", MessageType.Info);
+            else
+                SetStatus($"Saved to {path}. Open Tools → InkLink → Tattoo Studio with your avatar to place it.", MessageType.Warning);
         }
 
         // ---------------------------------------------------------------- server
