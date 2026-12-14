@@ -553,7 +553,14 @@ namespace InkLink
                         hit = !(maxX + o.x < 0 || minX + o.x > 1 || maxY + o.y < 0 || minY + o.y > (repeatY ? (l.pathTiles > 0 ? l.pathTiles : 100000f) : 1));
                     }
                     if (!hit) continue;                                                // nowhere near the image
-                    if (!seam && (maxX - minX > 0.5f || maxY - minY > 0.5f)) continue;   // degenerate
+                    // a jump in the image coordinates that the triangle's real size can't explain (projection flipping to the other side,
+                    // a wrap seam...) = broken triangle. Measured in metres, so a SMALL tattoo inside one big triangle is still kept.
+                    if (!seam && (maxX - minX > 0.5f || maxY - minY > 0.5f))
+                    {
+                        Vector3 qa = _verts[a], qb = _verts[b], qc = _verts[c];
+                        float e = Mathf.Max((qa - qb).magnitude, Mathf.Max((qb - qc).magnitude, (qc - qa).magnitude));
+                        if ((maxX - minX) * l.WidthMeters > e * 1.5f + 0.01f || (maxY - minY) * l.HeightMeters > e * 1.5f + 0.01f) continue;
+                    }
                     // path: a triangle whose corners belong to far-apart parts of the path would squeeze the whole image into a thin line
                     if (l.mode == InkShape.Path)
                     {
