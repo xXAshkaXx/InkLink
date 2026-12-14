@@ -27,7 +27,8 @@ InkLink knows where every bit of skin sits on the body in 3D, so:
 - [🐍 Path shape: snakes, vines and chains](#-path-shape-snakes-vines-and-chains-over-the-whole-body)
 - [Output: Tattoo layer vs. painted into the skin](#output-tattoo-layer-vs-painted-into-the-skin)
 - [Glow & AudioLink](#glow--audiolink)
-- [AI Designer](#ai-designer)
+- [🎞 Animated tattoos](#-animated-tattoos)
+- [AI Designer](#ai-designer) · [✍ Lettering with real fonts](#-lettering-with-real-fonts)
 - [Good to know](#good-to-know)
 - [Troubleshooting](#troubleshooting)
 - [How it works](#how-it-works)
@@ -71,7 +72,7 @@ To go back, click **Restore original**. To change something later, open the proj
 
 New here? The **Getting started** checklist at the top of the window shows the next step and warns you early if something is missing (e.g. VRCFury for in-game toggles).
 
-**Tip:** **Hide clothes while editing** hides everything except the body in the Scene view (nothing is saved), and **↶ Back / ↷ Forward** undo and redo every change.
+**Tip:** **Hide clothes while editing** hides everything except the body in the Scene view (nothing is saved), and **↶ Back / ↷ Forward** undo and redo every change. **View: Front · Back · Left · Right · 🎯 Tattoo** turns the Scene camera around the avatar, or jumps straight to the selected tattoo - no more orbiting to check a back piece.
 
 ---
 
@@ -238,6 +239,7 @@ Open **✨ Glow & AudioLink** under the tattoo's settings and tick **Glow**.
 | **Colours that glow** | *Picked colours.* Click a colour box, press the **eyedropper** and click a colour in the image preview, e.g. only the red eyes of a dragon. **+ Add colour** for more (up to 8). |
 | **Colour tolerance** | How many shades around a picked colour also glow. |
 | **Mask** | *Mask image.* A black & white image the same shape as the tattoo: white = glows. |
+| **🖌 Paint zone** | In the colour picker window, switch to **Paint zone** and brush over the part that may glow (e.g. only the eyes): then the picked colours glow **only there**, the same colour elsewhere stays plain ink. Left = paint, right or Shift = erase, **Clear zone** = everywhere again. Works with *Whole tattoo* too. |
 | **Glow colour** | *Ink colour* (the tattoo's own colours), *Custom*, *Color Chord* (follows the notes in the music, rainbow) or *World theme* (the world's AudioLink theme colour). |
 | **Strength** | How bright the glow gets. |
 | **Animate (AudioLink)** | Off = steady glow. On = the glow moves (with the music by default). |
@@ -249,6 +251,24 @@ Open **✨ Glow & AudioLink** under the tattoo's settings and tick **Glow**.
 | **Glow when quiet** | How much it glows between beats, and in worlds without AudioLink. |
 
 In Unity a fake 120 BPM beat plays on the live preview so you can see the effect; in VRChat the world's AudioLink drives it. No AudioLink in the world = the *Glow when quiet* level, nothing breaks.
+
+---
+
+## 🎞 Animated tattoos
+
+Eyes that look around and blink, flames, a beating heart: a tattoo can play an animation right on the skin. Needs the **Tattoo layer** output (PC); painted into the skin it shows the first frame.
+
+1. Open **🎞 Animation (GIF)** under the tattoo's settings.
+2. **Make from GIF…** and pick a `.gif`, or **Make from a folder of images**: click one frame image in the Project window and every image in its folder becomes a frame (in name order).
+3. GIF drawn on white? Tick **Remove white background** first.
+
+| Setting | What it does |
+|---|---|
+| **Speed (frames/s)** | Read from the GIF; change it freely. |
+| **Play** | *Loop* · *Back and forth* · *Now and then*: rests on the first frame and plays once at a random moment, e.g. eyes that glance aside or blink from time to time instead of looping like a robot. |
+| **Pause (s)** | *Now and then*: the average rest between two plays. |
+
+The frames are packed into one texture (up to 64 frames; longer GIFs are thinned out at the same speed) in `Assets/InkLink Tattoos/Animated`. No animator or parameters are added, and glow, glow zones and AudioLink work on top. In the Scene view the preview plays on its own; in VRChat everyone sees it move.
 
 ---
 
@@ -266,6 +286,16 @@ Generate tattoo designs on your own PC: free, private, no account. Open it with 
 The AI draws a flat design, like a tattoo artist's paper stencil. Placing it on the body is InkLink's job. For really big pieces (leg → body → arm), generate 2–3 parts and place them as separate tattoos, like real artists do.
 
 **Extra styles:** put LoRA files (e.g. from Civitai) into the server's `models/Lora` folder, press **Connect**, and choose them under **Style pack**.
+
+**Your own colours:** every style that isn't black ink only has **🎨 Choose my own colours** under *Style*: pick 1–5 colours and the AI uses them. Black-only styles (Blackwork, Fine line, Tribal, Realism…) get coloured afterwards with **Tint** in Tattoo Studio.
+
+### ✍ Lettering with real fonts
+
+AI can't spell, so names and quotes are made with real fonts instead: open the **✍ Text (fonts)** tab of the AI Designer (no AI server needed).
+
+- **Text** (Enter = new line) and any **font installed in Windows** (type part of the name into *Find font*), or a `.ttf/.otf` font file from your project. Free tattoo, gothic and graffiti fonts: e.g. dafont.com; install them (right-click → Install) and restart Unity.
+- **Colour**, **Outline**, **Shadow**, **Letter spacing** and **Arc**: + bends the line up like lettering over a chest piece, − curves it down like a smile.
+- Always spelled right, sharp, with a transparent background. **Use as tattoo** saves it to `Assets/InkLink Tattoos/Text` and adds it to Tattoo Studio.
 
 ---
 
@@ -313,6 +343,8 @@ Everything runs in the Unity editor and takes milliseconds. Only the optional AI
 - [ ] In-game toggles with Modular Avatar
 - [x] Drag the tattoo directly on the avatar in the Scene view
 - [x] Presets: save, reuse and share tattoos
+- [x] Animated tattoos (GIF)
+- [x] Lettering with real fonts
 - [ ] Quest-compatible tattoo layer
 
 ## Feedback

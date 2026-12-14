@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0 (2026-12-14)
+- **🎞 Animated tattoos**: make a tattoo from a **GIF** or a folder of frame images and it plays on the skin (Tattoo layer). *Loop*, *Back and forth* or *Now and then* (random pauses, e.g. eyes that blink or glance aside from time to time), adjustable speed. Glow and AudioLink work on top.
+- **✍ Lettering with real fonts**: a new **Text** tab in the AI Designer makes names and quotes with any installed font or a font file: colour, outline, shadow, letter spacing and an **arc** (bent over a chest piece or like a smile). Always spelled right, transparent background.
+- **🖌 Glow zones**: paint where the picked colours may glow, e.g. only the eyes of a skull, while the same red elsewhere stays plain ink.
+- **View buttons** under *Hide clothes*: jump the Scene camera to the avatar's front, back, left or right, or straight to the selected tattoo.
+- AI Designer: **🎨 Choose my own colours** is easier to find, and now also works for *Trash polka* and *Custom*.
+- Fixed: on low-poly parts of the body (e.g. Reina's lower back), a **small tattoo inside one big triangle vanished** from the Tattoo layer.
+- Fixed: the green frame of the Scene handles tinted the tattoo yellowish.
+- Fixed: *Remove white background* turned already-transparent pixels black.
+
 ## 0.7.0 (2026-12-14)
 - **Place tattoos with the mouse** in the Scene view: drag the white ball to slide the tattoo over the skin, the orange ring to rotate it, the blue square to resize it. A green frame shows its size. Undo works; switch it off with *Move with the mouse in the Scene view*.
 - **Presets**: 💾 save one tattoo or all of them with every setting, 📂 add them to any avatar in one click, and share a preset with its images as a .unitypackage.
