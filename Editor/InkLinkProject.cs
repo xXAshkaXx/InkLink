@@ -134,6 +134,50 @@ namespace InkLink
         }
     }
 
+    /// <summary>One colour change in a colour variant: ink of colour "from" (by hue) becomes "to", keeping the shading.</summary>
+    [Serializable]
+    public class ColourSwap
+    {
+        [Tooltip("Ink colour to change (only its hue matters, so all its shades change too).")]
+        public Color from = new Color(1f, 0.85f, 0.1f);
+        [Tooltip("New colour. Shading is kept: dark yellow becomes dark red, light yellow light red.")]
+        public Color to = new Color(0.9f, 0.05f, 0.05f);
+        [Tooltip("How far around the hue counts as the same colour. Small = only that exact colour.")]
+        [Range(0.02f, 0.5f)] public float tolerance = 0.1f;
+    }
+
+    /// <summary>
+    /// The same tattoos in other colours (e.g. a red/white version of a yellow/pink set). Each variant gets an in-game
+    /// menu toggle; switched on, it covers the original tattoos.
+    /// </summary>
+    [Serializable]
+    public class ColourVariant
+    {
+        public string name = "Red";
+        public bool enabled = true;
+        public List<ColourSwap> swaps = new List<ColourSwap>();
+
+        /// <summary>The variant's colour for one ink colour. Black, white and grey ink stay as they are.</summary>
+        public Color Recolour(Color c)
+        {
+            Color.RGBToHSV(c, out float h, out float s, out float v);
+            if (s < 0.2f || v < 0.12f || swaps == null) return c;
+            ColourSwap best = null; float bestD = 1;
+            foreach (var sw in swaps)
+            {
+                if (sw == null) continue;
+                Color.RGBToHSV(sw.from, out float fh, out float fs, out _);
+                if (fs < 0.2f) continue;
+                float d = Mathf.Abs(h - fh); d = Mathf.Min(d, 1 - d);
+                if (d <= sw.tolerance && d < bestD) { best = sw; bestD = d; }
+            }
+            if (best == null) return c;
+            Color.RGBToHSV(best.from, out _, out _, out float fv);
+            float k = Mathf.Clamp(v / Mathf.Max(0.05f, fv), 0f, 1.5f);
+            return new Color(Mathf.Clamp01(best.to.r * k), Mathf.Clamp01(best.to.g * k), Mathf.Clamp01(best.to.b * k), c.a);
+        }
+    }
+
     [Serializable]
     public class InkLayer
     {
@@ -312,6 +356,10 @@ namespace InkLink
         public Mesh overlayMesh;                       // (old single-mesh layer, cleaned up on Apply)
         public List<Mesh> overlayMeshes = new List<Mesh>();
         public List<Material> overlayMaterials = new List<Material>();
+        [Tooltip("Tattoo layer only: the same tattoos in other colours, each with its own in-game menu toggle.")]
+        public List<ColourVariant> colourVariants = new List<ColourVariant>();
+        public List<Texture2D> variantTextures = new List<Texture2D>();   // recoloured images made by Apply (rebuilt every time)
+        [HideInInspector] public List<string> overlayObjectNames = new List<string>();   // objects InkLink made under "InkLink Tattoos" (others are left alone)
         [HideInInspector] public string handledState = "";   // StateHash at the last Apply / Restore
         [HideInInspector] public bool applied;               // last action was Apply (true) or Restore (false)
 
@@ -322,6 +370,7 @@ namespace InkLink
             sb.Append(originalMaterial ? originalMaterial.GetInstanceID() : 0).Append('|').Append(textureProperty).Append('|').Append(materialSlot)
               .Append('|').Append(string.Join(",", extraSlots ?? new List<int>())).Append('|').Append(string.Join(",", hiddenProperties ?? new List<string>()))
               .Append('|').Append(outputSize).Append(highQuality).Append(tattooLayer).Append(menuToggles).Append(menuFolder);
+            foreach (var v in colourVariants ?? new List<ColourVariant>()) sb.Append('~').Append(v == null ? "" : JsonUtility.ToJson(v));
             foreach (var l in layers) sb.Append('#').Append(l == null ? "" : JsonUtility.ToJson(l));
             return Hash128.Compute(sb.ToString()).ToString();
         }

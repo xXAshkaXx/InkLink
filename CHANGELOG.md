@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.2 (2026-12-15)
+- **Apply no longer deletes your own objects.** Anything you put under *InkLink Tattoos* yourself (copies, hand-made colour versions) stays. InkLink's own tattoo objects are re-used instead of re-created, so their on/off state and your own toggles pointing at them keep working.
+- Objects you add under *InkLink Tattoos* yourself now also follow the body's blendshapes (stockings squish, body sliders). Before, only InkLink's own objects did, and the moved skin covered the others in places.
+- **Colour variants** (Quality → Tattoo layer → Colour variants): the same tattoos in other colours, e.g. a red/white version of a yellow/pink set. Each variant lists colour changes (ink of one hue becomes another, shading kept; black, white and grey stay) and gets its own menu toggle *Tattoos/Colours/<name>* (one variant at a time). Switched on, it covers the original colours.
+- **White ink warning.** Tattoo ink darkens the skin like real ink, so white ink can't show on light skin. When a tattoo has a lot of white, Studio says so and **✨ Make the white show** adds a soft white glow on the white parts (always on, brighter on the bass).
+
 ## 0.9.1 (2026-12-15)
 - **✂ Edit image** (button under the tattoo image in Studio, and **✂ Edit** next to an AI design):
   - **🧩 Remove piece**: click a part that isn't connected to the rest (a flower, a stray leaf) and it's gone.

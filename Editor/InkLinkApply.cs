@@ -66,7 +66,7 @@ namespace InkLink
             foreach (int s in baker.slots) mats[s] = outMat;
             body.sharedMaterials = mats;
             if (project.tattooLayer) BuildTattooLayer(project, avatar, body, baker, dir, baseTex);
-            else RemoveTattooLayer(body);
+            else RemoveTattooLayer(body, project);
             project.handledState = project.StateHash(); project.applied = true;
             EditorUtility.SetDirty(project); AssetDatabase.SaveAssetIfDirty(project);
             Debug.Log($"[InkLink] Applied {project.layers.Count(l => l.enabled && l.image)} tattoo(s) → {texPath}");
@@ -118,10 +118,43 @@ namespace InkLink
             return parent ? parent.Find(LayerObjectName) : null;
         }
 
-        public static void RemoveTattooLayer(SkinnedMeshRenderer body)
+        /// <summary>
+        /// Takes InkLink's tattoo objects off. Objects someone else put under "InkLink Tattoos" (own copies, colour
+        /// variants made by hand...) are left alone; the root object only goes when nothing else is left in it.
+        /// </summary>
+        public static void RemoveTattooLayer(SkinnedMeshRenderer body, InkLinkProject project = null)
         {
             var root = FindTattooRoot(body);
-            if (root) Undo.DestroyObjectImmediate(root.gameObject);
+            if (!root) return;
+            RemoveOwnComponents(root);
+            var own = OwnNames(project);
+            foreach (Transform c in root.Cast<Transform>().ToList())
+                if (own == null || own.Contains(c.name)) Undo.DestroyObjectImmediate(c.gameObject);
+            if (root.childCount == 0 && root.GetComponents<Component>().Length <= 1) Undo.DestroyObjectImmediate(root.gameObject);
+            if (project) { project.overlayObjectNames.Clear(); EditorUtility.SetDirty(project); }
+        }
+
+        /// <summary>Names of the objects InkLink made (null = unknown: treat everything as InkLink's, like before 0.9.2).</summary>
+        static HashSet<string> OwnNames(InkLinkProject project)
+        {
+            if (!project) return null;
+            var own = new HashSet<string>(project.overlayObjectNames ?? new List<string>());
+            // projects applied before 0.9.2 don't have the list: the tattoos' own names (and "name (n)" duplicates)
+            int i = 0;
+            foreach (var l in project.layers)
+            {
+                i++;
+                if (l == null) continue;
+                own.Add(SafeName(l.name)); own.Add($"{SafeName(l.name)} ({i})");
+            }
+            return own;
+        }
+
+        /// <summary>The menu toggles and the blendshape link InkLink put on the root (VRCFury components): rebuilt on every Apply.</summary>
+        static void RemoveOwnComponents(Transform root)
+        {
+            foreach (var c in root.GetComponents<Component>())
+                if (c && c.GetType().FullName == "VF.Model.VRCFury") Undo.DestroyObjectImmediate(c);
         }
 
         /// <summary>Tattoo-layer material settings for one tattoo (shared by Apply and the live preview).</summary>
@@ -334,11 +367,26 @@ namespace InkLink
         /// </summary>
         static void BuildTattooLayer(InkLinkProject project, Animator avatar, SkinnedMeshRenderer body, InkLinkBaker baker, string dir, Texture2D baseTex)
         {
-            // clean out the previous layer (InkLink's own generated files and objects)
-            RemoveTattooLayer(body);
+            // InkLink's own objects from the last Apply are re-used (same object = it keeps its on/off state and anything
+            // that points at it, like your own menu toggles); objects you added yourself under "InkLink Tattoos" stay as they are
+            var oldRoot = FindTattooRoot(body);
+            var oldOwn = OwnNames(project) ?? new HashSet<string>();
+            var reuse = new Dictionary<string, GameObject>();
+            if (oldRoot)
+            {
+                RemoveOwnComponents(oldRoot);
+                foreach (Transform c in oldRoot)
+                    if (oldOwn.Contains(c.name) && !reuse.ContainsKey(c.name)) reuse[c.name] = c.gameObject;
+            }
             foreach (var o in project.overlayMeshes.Cast<Object>().Concat(project.overlayMaterials).Concat(new Object[] { project.overlayMesh }))
                 if (o && AssetDatabase.Contains(o)) AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(o));
             project.overlayMeshes.Clear(); project.overlayMaterials.Clear(); project.overlayMesh = null;
+            project.variantTextures ??= new List<Texture2D>();
+            foreach (var o in project.variantTextures) if (o && AssetDatabase.Contains(o)) AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(o));
+            project.variantTextures.Clear();
+            var variants = (project.colourVariants ?? new List<ColourVariant>()).Where(v => v != null && v.enabled && v.swaps != null && v.swaps.Count > 0).ToList();
+            // with colour variants the variants' copies sit above all tattoos (they cover the originals): twice the order range
+            int orderCount = project.layers.Count * (variants.Count > 0 ? 2 : 1);
 
             string folder = $"{dir}/Tattoo layer";
             if (!AssetDatabase.IsValidFolder(folder)) AssetDatabase.CreateFolder(dir, "Tattoo layer");
@@ -351,10 +399,12 @@ namespace InkLink
             var shader = Shader.Find("InkLink/Tattoo Layer");
             int above = QueueBelow(project, body);
 
-            GameObject root = null;
+            GameObject root = oldRoot ? oldRoot.gameObject : null;
             var usedNames = new HashSet<string>();
+            var made = new List<string>();
             int index = 0;
             var layerSkins = new List<SkinnedMeshRenderer>();
+            var built = new List<(string name, int index, Mesh mesh, List<Material> mats, InkLayer layer)>();
             foreach (var l in project.layers)
             {
                 index++;
@@ -373,7 +423,7 @@ namespace InkLink
                 {
                     var mat = new Material(shader) { name = used.Count == 1 ? name : $"{name} {u + 1}" };
                     SetupLayerMaterial(mat, used[u]);
-                    SetOrder(mat, index, project.layers.Count, above);
+                    SetOrder(mat, index, orderCount, above);
                     AssetDatabase.CreateAsset(mat, AssetDatabase.GenerateUniqueAssetPath($"{folder}/{mat.name}.mat"));
                     project.overlayMaterials.Add(mat); mats.Add(mat);
                 }
@@ -381,7 +431,7 @@ namespace InkLink
                 {
                     var gm = new Material(shader) { name = $"{name} glow {k + 2}" };
                     SetupGlowPass(gm, extraGlows[k].layer, extraGlows[k].glow);
-                    SetOrder(gm, index, project.layers.Count, above);
+                    SetOrder(gm, index, orderCount, above);
                     AssetDatabase.CreateAsset(gm, AssetDatabase.GenerateUniqueAssetPath($"{folder}/{gm.name}.mat"));
                     project.overlayMaterials.Add(gm); mats.Add(gm);
                 }
@@ -392,12 +442,20 @@ namespace InkLink
                     Undo.RegisterCreatedObjectUndo(root, "InkLink tattoo layer");
                     root.transform.SetParent(body.transform.parent, false);
                 }
-                var go = new GameObject(name);
-                go.transform.SetParent(root.transform, false);
+                GameObject go;
+                if (reuse.TryGetValue(name, out go) && go) { reuse.Remove(name); Undo.RegisterFullObjectHierarchyUndo(go, "InkLink tattoo layer"); }
+                else
+                {
+                    go = new GameObject(name);
+                    Undo.RegisterCreatedObjectUndo(go, "InkLink tattoo layer");
+                    go.transform.SetParent(root.transform, false);
+                }
+                made.Add(name);
                 go.transform.localPosition = body.transform.localPosition;
                 go.transform.localRotation = body.transform.localRotation;
                 go.transform.localScale = body.transform.localScale;
-                var smr = go.AddComponent<SkinnedMeshRenderer>();
+                var smr = go.GetComponent<SkinnedMeshRenderer>();
+                if (!smr) smr = go.AddComponent<SkinnedMeshRenderer>();
                 smr.bones = body.bones;
                 smr.rootBone = body.rootBone;
                 smr.sharedMesh = mesh;
@@ -411,15 +469,138 @@ namespace InkLink
                     smr.SetBlendShapeWeight(i, body.GetBlendShapeWeight(i));
                 if (project.menuToggles) AddMenuToggles(root, go, smr, avatar, l, name, project.menuFolder, folder);
                 layerSkins.Add(smr);
+                built.Add((name, index, mesh, mats, l));
             }
-            if (root) LinkBlendshapes(root, body, layerSkins);
+            if (root && variants.Count > 0)
+                BuildColourVariants(project, avatar, body, root, built, variants, reuse, made, layerSkins, folder, above, orderCount);
+            // InkLink's objects for tattoos that are gone (deleted, switched off, no image)
+            foreach (var old in reuse.Values) if (old) Undo.DestroyObjectImmediate(old);
+            if (root && root.transform.childCount == 0 && root.GetComponents<Component>().Length <= 1) { Undo.DestroyObjectImmediate(root); root = null; }
+            // every skin under the root, also objects you added yourself (copies, hand-made colour versions): they must move with the body too
+            if (root) LinkBlendshapes(root, body, layerSkins.Concat(root.GetComponentsInChildren<SkinnedMeshRenderer>(true)).Distinct().ToList());
+            project.overlayObjectNames = made;
             EditorUtility.SetDirty(project);
             AssetDatabase.SaveAssets();
         }
 
+        /// <summary>
+        /// Colour variants: each tattoo object gets a copy per variant ("name [variant]", off by default) with recoloured
+        /// images and glow colours. The copies draw above every original tattoo, so switched on they cover the originals.
+        /// One menu toggle per variant (exclusive: one variant at a time).
+        /// </summary>
+        static void BuildColourVariants(InkLinkProject project, Animator avatar, SkinnedMeshRenderer body, GameObject root,
+            List<(string name, int index, Mesh mesh, List<Material> mats, InkLayer layer)> built, List<ColourVariant> variants,
+            Dictionary<string, GameObject> reuse, List<string> made, List<SkinnedMeshRenderer> layerSkins, string folder, int above, int orderCount)
+        {
+            string vdir = $"{folder}/Colour variants";
+            if (!AssetDatabase.IsValidFolder(vdir)) AssetDatabase.CreateFolder(folder, "Colour variants");
+            int n = project.layers.Count;
+            var usedVariantNames = new HashSet<string>();
+            foreach (var v in variants)
+            {
+                string vname = SafeName(v.name);
+                if (!usedVariantNames.Add(vname)) continue;
+                var texCache = new Dictionary<Texture, Texture2D>();
+                var objs = new List<GameObject>();
+                foreach (var b in built)
+                {
+                    var mats = new List<Material>();
+                    foreach (var src in b.mats)
+                    {
+                        var m = new Material(src) { name = $"{src.name} [{vname}]" };
+                        var decal = m.GetTexture("_Decal") as Texture2D;
+                        if (decal)
+                        {
+                            if (!texCache.TryGetValue(decal, out var rt)) texCache[decal] = rt = RecolourImage(decal, v, $"{vdir}/{SafeName(decal.name)} [{vname}].png", project);
+                            if (rt) m.SetTexture("_Decal", rt);
+                        }
+                        for (int i = 0; i < MaxGlowColours; i++) m.SetColor("_GlowKey" + i, v.Recolour(m.GetColor("_GlowKey" + i)));
+                        m.SetColor("_GlowColor", v.Recolour(m.GetColor("_GlowColor")));
+                        SetOrder(m, n + b.index, orderCount, above);
+                        AssetDatabase.CreateAsset(m, AssetDatabase.GenerateUniqueAssetPath($"{vdir}/{m.name}.mat"));
+                        project.overlayMaterials.Add(m); mats.Add(m);
+                    }
+                    string oname = $"{b.name} [{vname}]";
+                    GameObject go;
+                    if (reuse.TryGetValue(oname, out go) && go) { reuse.Remove(oname); Undo.RegisterFullObjectHierarchyUndo(go, "InkLink colour variant"); }
+                    else
+                    {
+                        go = new GameObject(oname);
+                        Undo.RegisterCreatedObjectUndo(go, "InkLink colour variant");
+                        go.transform.SetParent(root.transform, false);
+                        go.SetActive(false);   // a variant is off until its menu toggle is switched on
+                    }
+                    made.Add(oname);
+                    go.transform.localPosition = body.transform.localPosition;
+                    go.transform.localRotation = body.transform.localRotation;
+                    go.transform.localScale = body.transform.localScale;
+                    var smr = go.GetComponent<SkinnedMeshRenderer>();
+                    if (!smr) smr = go.AddComponent<SkinnedMeshRenderer>();
+                    smr.bones = body.bones;
+                    smr.rootBone = body.rootBone;
+                    smr.sharedMesh = b.mesh;
+                    smr.sharedMaterials = mats.ToArray();
+                    smr.localBounds = body.localBounds;
+                    smr.updateWhenOffscreen = body.updateWhenOffscreen;
+                    smr.probeAnchor = body.probeAnchor;
+                    smr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    smr.receiveShadows = false;
+                    for (int i = 0; i < b.mesh.blendShapeCount && i < body.sharedMesh.blendShapeCount; i++)
+                        smr.SetBlendShapeWeight(i, body.GetBlendShapeWeight(i));
+                    layerSkins.Add(smr);
+                    objs.Add(go);
+                }
+#if INKLINK_VRCFURY
+                if (project.menuToggles && objs.Count > 0)
+                {
+                    string path = (string.IsNullOrWhiteSpace(project.menuFolder) ? "" : project.menuFolder.Trim().TrimEnd('/') + "/") + "Colours/" + vname;
+                    var t = com.vrcfury.api.FuryComponents.CreateToggle(root);
+                    t.SetMenuPath(path);
+                    foreach (var o in objs) t.GetActions().AddTurnOn(o);
+                    t.AddExclusiveTag("InkLink colours");
+                    t.SetSaved();
+                }
+#endif
+            }
+        }
+
+        /// <summary>A recoloured copy of a tattoo image, saved as a PNG next to the tattoo layer.</summary>
+        static Texture2D RecolourImage(Texture2D src, ColourVariant v, string path, InkLinkProject project)
+        {
+            Texture2D work = null;
+            try
+            {
+                work = InkLinkImageEditor.ReadableCopy(src);
+                var px = work.GetPixels();
+                for (int i = 0; i < px.Length; i++) if (px[i].a > 0.003f) px[i] = v.Recolour(px[i]);
+                work.SetPixels(px); work.Apply();
+                path = AssetDatabase.GenerateUniqueAssetPath(path);
+                File.WriteAllBytes(path, work.EncodeToPNG());
+                AssetDatabase.ImportAsset(path);
+                var srcImp = AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(src)) as TextureImporter;
+                var imp = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (imp)
+                {
+                    if (srcImp)
+                    {
+                        var s = new TextureImporterSettings(); srcImp.ReadTextureSettings(s); imp.SetTextureSettings(s);
+                        imp.textureCompression = srcImp.textureCompression; imp.maxTextureSize = srcImp.maxTextureSize;
+                    }
+                    imp.alphaIsTransparency = true;
+                    imp.streamingMipmaps = true;   // VRChat SDK requires streaming mipmaps
+                    imp.SaveAndReimport();
+                }
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+                if (tex) project.variantTextures.Add(tex);
+                return tex;
+            }
+            catch (System.Exception e) { Debug.LogWarning($"InkLink: couldn't recolour {src.name}: {e.Message}"); return null; }
+            finally { if (work) Object.DestroyImmediate(work); }
+        }
+
         public static void Restore(InkLinkProject project, SkinnedMeshRenderer body)
         {
-            RemoveTattooLayer(body);
+            RemoveTattooLayer(body, project);
             Undo.RecordObject(body, "InkLink restore");
             var mats = body.sharedMaterials;
             for (int i = 0; i < mats.Length; i++)

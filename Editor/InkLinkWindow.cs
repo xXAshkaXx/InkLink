@@ -567,6 +567,17 @@ namespace InkLink
                 EditorUtility.SetDirty(project); so.Update();
                 ClearPreview(); dirty = true;
             }
+            if (project.tattooLayer)
+            {
+                EditorGUI.indentLevel++;
+                var cv = so.FindProperty("colourVariants");
+                EditorGUI.BeginChangeCheck();
+                EditorGUILayout.PropertyField(cv, new GUIContent("Colour variants", "The same tattoos in other colours (e.g. a red version of a yellow set). " +
+                    "Each variant gets its own menu toggle (Menu folder/Colours/<name>); switched on, it covers the original colours. " +
+                    "Colour changes: ink of one hue becomes another, shading is kept. Black, white and grey stay."), true);
+                if (EditorGUI.EndChangeCheck()) { so.ApplyModifiedProperties(); dirty = true; }
+                EditorGUI.indentLevel--;
+            }
             bool pending = project.NeedsApply;
             if (pending)
                 EditorGUILayout.HelpBox("Not applied yet: your latest changes are only a preview. Click Apply to avatar before you upload " +
@@ -736,6 +747,7 @@ namespace InkLink
                     using (new EditorGUI.DisabledScope(!cm.objectReferenceValue))
                         if (GUILayout.Button(new GUIContent("×", "Remove the cover zone"), GUILayout.Width(22))) cm.objectReferenceValue = null;
                 }
+                DrawWhiteInkWarning(el);
                 if ((InkShape)el.FindPropertyRelative("mode").enumValueIndex == InkShape.Wrap)
                 {
                     Prop(el, "fillAround", "Fill all around");
@@ -755,6 +767,88 @@ namespace InkLink
             }
             DrawAnimation(el);
             DrawGlow(el);
+        }
+
+        // ---- white ink: the tattoo layer darkens the skin like real ink, so white ink on light skin can't be seen
+        static readonly Dictionary<string, float> whiteShareCache = new Dictionary<string, float>();
+
+        /// <summary>Share of the inked pixels that are (near) white, 0..1.</summary>
+        static float WhiteShare(Texture2D img)
+        {
+            if (!img) return 0;
+            string key = img.GetInstanceID() + "|" + img.imageContentsHash;
+            if (whiteShareCache.TryGetValue(key, out float v)) return v;
+            Texture2D small = null;
+            try
+            {
+                int w = Mathf.Min(256, img.width), h = Mathf.Max(1, Mathf.RoundToInt(img.height * (w / (float)img.width)));
+                var rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                var prev = RenderTexture.active;
+                Graphics.Blit(img, rt);
+                RenderTexture.active = rt;
+                small = new Texture2D(w, h, TextureFormat.RGBA32, false, false);
+                small.ReadPixels(new Rect(0, 0, w, h), 0, 0); small.Apply();
+                RenderTexture.active = prev; RenderTexture.ReleaseTemporary(rt);
+                int ink = 0, white = 0;
+                foreach (var c in small.GetPixels32())
+                {
+                    if (c.a < 128) continue;
+                    ink++;
+                    if (c.r > 215 && c.g > 215 && c.b > 215) white++;
+                }
+                v = ink > 0 ? white / (float)ink : 0;
+            }
+            catch { v = 0; }
+            finally { if (small) DestroyImmediate(small); }
+            whiteShareCache[key] = v;
+            return v;
+        }
+
+        static bool IsWhiteGlow(GlowEffect g)
+        {
+            if (g == null || !g.glow || g.glowBase < 0.3f) return false;
+            if (g.glowArea == GlowArea.WholeTattoo) return true;
+            return g.glowArea == GlowArea.PickedColours && g.glowPickedColours != null && g.glowPickedColours.Any(c => c.r > 0.85f && c.g > 0.85f && c.b > 0.85f);
+        }
+
+        static GlowEffect WhiteGlow() => new GlowEffect
+        {
+            glow = true, glowArea = GlowArea.PickedColours, glowPickedColours = new List<Color> { Color.white }, glowTolerance = 0.2f,
+            glowColourMode = GlowColour.Custom, glowColour = Color.white, glowStrength = 1.5f, glowBase = 0.45f,
+            audioLink = true, audioBand = AudioBand.Bass, audioMotion = AudioMotion.Pulse,
+        };
+
+        void DrawWhiteInkWarning(SerializedProperty el)
+        {
+            if (!project || !project.tattooLayer || selectedLayer < 0 || selectedLayer >= project.layers.Count) return;
+            var layer = project.layers[selectedLayer];
+            if (layer == null || !layer.image) return;
+            float share = WhiteShare(layer.image);
+            if (share < 0.04f) return;
+            if ((layer.glow && IsWhiteGlow(GlowEffect.FromLayer(layer))) || (layer.glow && layer.moreGlows != null && layer.moreGlows.Any(IsWhiteGlow))) return;
+            EditorGUILayout.HelpBox($"About {share:P0} of this tattoo's ink is white. Tattoo ink darkens the skin like real ink, so white " +
+                "can't show on light skin (it looks like bare skin). Make the white glow softly so it shows as white (it also pulses to the music):", MessageType.Warning);
+            if (GUILayout.Button(new GUIContent("✨ Make the white show (soft white glow)", "Adds a glow effect on the white parts: always on, brighter on the bass.")))
+            {
+                so.ApplyModifiedProperties();
+                Undo.RecordObject(project, "InkLink white glow");
+                var g = WhiteGlow();
+                if (!layer.glow)
+                {
+                    // the tattoo's own glow becomes the white glow
+                    layer.glow = true; layer.glowArea = g.glowArea; layer.glowPickedColours = g.glowPickedColours; layer.glowTolerance = g.glowTolerance;
+                    layer.glowColourMode = g.glowColourMode; layer.glowColour = g.glowColour; layer.glowStrength = g.glowStrength; layer.glowBase = g.glowBase;
+                    layer.audioLink = g.audioLink; layer.audioBand = g.audioBand; layer.audioMotion = g.audioMotion;
+                }
+                else
+                {
+                    layer.moreGlows ??= new List<GlowEffect>();
+                    layer.moreGlows.Add(g);
+                }
+                EditorUtility.SetDirty(project);
+                so.Update();
+                dirty = true;
+            }
         }
 
         // ---- glow & AudioLink section

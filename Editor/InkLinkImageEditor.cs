@@ -88,7 +88,7 @@ namespace InkLink
             if (maskOverlay) DestroyImmediate(maskOverlay);
         }
 
-        static Texture2D ReadableCopy(Texture2D img)
+        internal static Texture2D ReadableCopy(Texture2D img)
         {
             var rt = RenderTexture.GetTemporary(img.width, img.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             var prev = RenderTexture.active;
