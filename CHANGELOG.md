@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.1 (2026-12-15)
+- **✂ Edit image** (button under the tattoo image in Studio, and **✂ Edit** next to an AI design):
+  - **🧩 Remove piece**: click a part that isn't connected to the rest (a flower, a stray leaf) and it's gone.
+  - **🧽 Eraser**: brush away anything; right-click paints the original back.
+  - **🪄 AI repaint**: paint over a part, write what should be there (or nothing, to blend it in), and the local AI server redraws only that part.
+  - Undo (Ctrl+Z), Start over. Saving writes `<name> edited.png`; the original file is never changed.
+
 ## 0.9.0 (2026-12-15)
 - **AI Designer → Remove background: Auto / White / Black / Off.** Auto looks at the image edges and removes a white or a black background. Black removal only takes the dark area connected to the border, so black lines inside the design stay; *Black tolerance* sets how dark counts as background.
 - Changing the background setting re-does the shown designs at once, no need to generate again.

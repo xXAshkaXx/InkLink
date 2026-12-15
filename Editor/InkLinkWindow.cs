@@ -673,6 +673,17 @@ namespace InkLink
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 Prop(el, "enabled"); Prop(el, "name"); Prop(el, "image");
+                using (new EditorGUI.DisabledScope(!el.FindPropertyRelative("image").objectReferenceValue))
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.Space(EditorGUIUtility.labelWidth);
+                    if (GUILayout.Button(new GUIContent("✂ Edit image…", "Remove pieces (click a flower and it's gone), erase, or let the AI repaint a part. The original file stays unchanged.")))
+                    {
+                        so.ApplyModifiedProperties();
+                        int sel = selectedLayer;
+                        EditorApplication.delayCall += () => InkLinkImageEditor.OpenForLayer(this, sel);
+                    }
+                }
                 DrawBodyPart(el);
                 DrawCopyToOtherSide(el);
                 Prop(el, "mode", "Shape");

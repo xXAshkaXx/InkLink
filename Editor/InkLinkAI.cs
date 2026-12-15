@@ -169,6 +169,7 @@ namespace InkLink
             using (new EditorGUILayout.HorizontalScope())
             {
                 server = EditorGUILayout.TextField("Server", server);
+                if (EditorPrefs.GetString("InkLink.AIServer", "") != server) EditorPrefs.SetString("InkLink.AIServer", server);   // Edit image uses it too
                 if (GUILayout.Button("Connect", GUILayout.Width(70))) CheckServer();
             }
             if (!string.IsNullOrEmpty(modelName)) EditorGUILayout.LabelField("Model", modelName, EditorStyles.miniLabel);
@@ -295,6 +296,16 @@ namespace InkLink
             using (new EditorGUI.DisabledScope(selected < 0 || selected >= results.Count))
             using (new EditorGUILayout.HorizontalScope())
             {
+                if (GUILayout.Button(new GUIContent("✂ Edit", "Remove pieces, erase, or let the AI repaint a part before using it."), GUILayout.Height(28), GUILayout.Width(70)))
+                {
+                    int k = selected;
+                    InkLinkImageEditor.OpenForTexture(results[k], t =>
+                    {
+                        if (k >= results.Count) { DestroyImmediate(t); return; }
+                        if (results[k]) DestroyImmediate(results[k]);
+                        results[k] = t; Repaint();
+                    });
+                }
                 if (GUILayout.Button("➕ Use as tattoo", GUILayout.Height(28))) Use(true);
                 if (GUILayout.Button("Save only", GUILayout.Height(28))) Use(false);
             }
