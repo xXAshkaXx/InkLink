@@ -80,7 +80,7 @@ namespace InkLink
 
         const string CommonSuffix = ", tattoo flash design, isolated on a plain white background, centered, clean edges, high detail";
         const string CommonNegative = "photo, photograph, skin, body, person, arm, leg, model, realistic, background scenery, frame, border, " +
-                                      "watermark, signature, text, logo, blurry, low quality, jpeg artifacts, cropped";
+                                      "watermark, signature, text, logo, blurry, low quality, jpeg artifacts, cropped, black background, dark background";
 
         // ---------------------------------------------------------------- settings
         [SerializeField] string server = "http://127.0.0.1:7860";
@@ -95,7 +95,9 @@ namespace InkLink
         [SerializeField] int seed = -1;
         [SerializeField] string lora = "";
         [SerializeField] float loraWeight = 0.8f;
-        [SerializeField] bool removeBackground = true;
+        [SerializeField] bool removeBackground = true;   // before 0.9: only white could be removed (kept for old settings)
+        [SerializeField] int bgMode = 1;                 // 0 off, 1 auto, 2 white, 3 black
+        [SerializeField] float blackTolerance = 0.16f;
         [SerializeField] bool showAdvanced;
         [SerializeField] bool showHelp;
         [SerializeField] bool chooseColours;
@@ -125,6 +127,7 @@ namespace InkLink
         string modelName;
         string[] loras = new string[0];
         readonly List<Texture2D> results = new List<Texture2D>();
+        readonly List<Texture2D> raws = new List<Texture2D>();   // the images as the AI made them, to re-run background removal
         int selected = -1;
         UnityWebRequest pending;
         Action<UnityWebRequest> onDone;
@@ -145,6 +148,8 @@ namespace InkLink
             pending?.Abort(); pending?.Dispose(); pending = null;
             foreach (var t in results) if (t) DestroyImmediate(t);
             results.Clear();
+            foreach (var t in raws) if (t) DestroyImmediate(t);
+            raws.Clear();
             if (tPreview) DestroyImmediate(tPreview);
         }
 
@@ -201,7 +206,21 @@ namespace InkLink
                 EditorGUILayout.HelpBox("Makes a narrow strip whose top joins its bottom, so it can repeat forever along a Path (e.g. snake scales). " +
                                         "Describe only the repeating part (\"snake scales\", \"chain links\", \"thorny vine\"), not a whole animal.", MessageType.None);
             count = EditorGUILayout.IntSlider("Variants", count, 1, 8);
-            removeBackground = EditorGUILayout.Toggle(new GUIContent("Remove white background", "Turns the white paper into transparency, like a real tattoo stencil."), removeBackground);
+            if (!removeBackground) { bgMode = 0; removeBackground = true; }   // old "off" setting
+            int newBg = EditorGUILayout.Popup(new GUIContent("Remove background",
+                "Auto: looks at the edges of the image and removes a white or a black background.\n" +
+                "White: white paper becomes transparency, like a real tattoo stencil.\n" +
+                "Black: the black area around the design is removed; black lines inside the design stay."),
+                bgMode, new[] { "Off", "Auto (white or black)", "White", "Black" });
+            if (bgMode == 3 || bgMode == 1)
+                blackTolerance = EditorGUILayout.Slider(new GUIContent("  Black tolerance", "How dark a pixel must be to count as black background. Higher = removes more (also dark grey)."), blackTolerance, 0.03f, 0.4f);
+            bgMode = newBg;
+            if (raws.Count > 0 && (bgMode != lastBg || !Mathf.Approximately(blackTolerance, lastTol)))
+            {
+                // wait until the slider rests: reprocessing big images on every drag step would stutter
+                lastBg = bgMode; lastTol = blackTolerance;
+                reprocessAt = EditorApplication.timeSinceStartup + 0.3;
+            }
 
             showAdvanced = EditorGUILayout.Foldout(showAdvanced, "Advanced", true);
             if (showAdvanced)
@@ -501,13 +520,15 @@ namespace InkLink
                 var res = JsonUtility.FromJson<Txt2ImgResult>(r.downloadHandler.text);
                 foreach (var t in results) if (t) DestroyImmediate(t);
                 results.Clear(); selected = -1;
+                foreach (var t in raws) if (t) DestroyImmediate(t);
+                raws.Clear();
                 foreach (var b64 in res?.images ?? new string[0])
                 {
                     var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
                     if (!tex.LoadImage(Convert.FromBase64String(StripDataUrl(b64)))) { DestroyImmediate(tex); continue; }
-                    if (removeBackground) RemoveWhite(tex);
-                    if (aspect == 3) MakeSeamlessVertically(tex);
-                    results.Add(tex);
+                    raws.Add(tex);
+                    results.Add(Process(tex));
+                    lastBg = bgMode; lastTol = blackTolerance;
                 }
                 if (results.Count > 0) selected = 0;
                 SetStatus(results.Count > 0 ? $"{results.Count} design(s). Click one, then \"Use as tattoo\"." : "No images came back.", results.Count > 0 ? MessageType.Info : MessageType.Warning);
@@ -517,7 +538,7 @@ namespace InkLink
         void Use(bool addToStudio)
         {
             var tex = results[selected];
-            bool strip = aspect == 3;
+            bool strip = rawStrip;
             var trimmed = Trim(tex, !strip);
             string folder = "Assets/InkLink Tattoos/AI";
             if (!AssetDatabase.IsValidFolder("Assets/InkLink Tattoos")) AssetDatabase.CreateFolder("Assets", "InkLink Tattoos");
@@ -544,6 +565,110 @@ namespace InkLink
                 SetStatus($"Added to Tattoo Studio as a new tattoo ✔  (saved to {path})", MessageType.Info);
             else
                 SetStatus($"Saved to {path}. Open Tools → InkLink → Tattoo Studio with your avatar to place it.", MessageType.Warning);
+        }
+
+        float lastTol = -1; int lastBg = -1;
+        double reprocessAt = -1;
+
+        void Update()
+        {
+            if (reprocessAt > 0 && EditorApplication.timeSinceStartup >= reprocessAt) { reprocessAt = -1; Reprocess(); }
+        }
+        bool rawStrip;   // the shown images were made as a Path strip
+
+        /// <summary>Background removal (+ seamless strip) on a copy of the AI image.</summary>
+        Texture2D Process(Texture2D raw)
+        {
+            var tex = new Texture2D(raw.width, raw.height, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
+            tex.SetPixels32(raw.GetPixels32()); tex.Apply();
+            int mode = bgMode == 1 ? (BorderIsDark(tex) ? 3 : 2) : bgMode;
+            if (mode == 2) RemoveWhite(tex);
+            else if (mode == 3) RemoveBlack(tex, blackTolerance);
+            rawStrip = aspect == 3;
+            if (rawStrip) MakeSeamlessVertically(tex);
+            return tex;
+        }
+
+        /// <summary>The background setting changed: redo the shown designs from the AI's originals (no new generation).</summary>
+        void Reprocess()
+        {
+            if (raws.Count == 0) return;
+            int sel = selected;
+            foreach (var t in results) if (t) DestroyImmediate(t);
+            results.Clear();
+            foreach (var r in raws) results.Add(Process(r));
+            selected = Mathf.Clamp(sel, -1, results.Count - 1);
+            Repaint();
+        }
+
+        /// <summary>True when the image's border (where the background is) is mostly dark.</summary>
+        public static bool BorderIsDark(Texture2D tex)
+        {
+            var px = tex.GetPixels32();
+            int w = tex.width, h = tex.height, ring = Mathf.Max(2, Mathf.Min(w, h) / 50);
+            double sum = 0; int n = 0;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    if (x >= ring && x < w - ring && y >= ring && y < h - ring) { x = w - ring - 1; continue; }
+                    var c = px[y * w + x];
+                    if (c.a < 128) continue;
+                    sum += (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) / 255.0; n++;
+                }
+            return n > 0 && sum / n < 0.4;
+        }
+
+        /// <summary>
+        /// Removes a black background: only the dark area connected to the image border becomes transparent,
+        /// so black ink inside the design stays. The edge of the design is softened so no black fringe is left.
+        /// </summary>
+        public static void RemoveBlack(Texture2D tex, float tolerance = 0.16f)
+        {
+            var px = tex.GetPixels32();
+            int w = tex.width, h = tex.height;
+            byte lim = (byte)Mathf.Clamp(Mathf.RoundToInt(tolerance * 255), 1, 254);
+            var bg = new bool[w * h];
+            var stack = new Stack<int>();
+            bool Dark(int i) => px[i].a == 0 || Mathf.Max(px[i].r, Mathf.Max(px[i].g, px[i].b)) <= lim;
+            void Seed(int i) { if (!bg[i] && Dark(i)) { bg[i] = true; stack.Push(i); } }
+            for (int x = 0; x < w; x++) { Seed(x); Seed((h - 1) * w + x); }
+            for (int y = 0; y < h; y++) { Seed(y * w); Seed(y * w + w - 1); }
+            while (stack.Count > 0)
+            {
+                int i = stack.Pop(), x = i % w, y = i / w;
+                if (x > 0) Seed(i - 1);
+                if (x < w - 1) Seed(i + 1);
+                if (y > 0) Seed(i - w);
+                if (y < h - 1) Seed(i + w);
+            }
+            // soft edge: design pixels touching the background fade by how dark they are, and lose the black they were mixed with
+            float t0 = tolerance, t1 = Mathf.Min(1f, tolerance * 2.5f);
+            var outPx = (Color32[])px.Clone();
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int i = y * w + x;
+                    if (bg[i]) { outPx[i] = new Color32(0, 0, 0, 0); continue; }
+                    bool edge = false;
+                    for (int dy = -2; dy <= 2 && !edge; dy++)
+                        for (int dx = -2; dx <= 2; dx++)
+                        {
+                            int xx = x + dx, yy = y + dy;
+                            if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+                            if (bg[yy * w + xx]) { edge = true; break; }
+                        }
+                    if (!edge) continue;
+                    var c = px[i];
+                    float m = Mathf.Max(c.r, Mathf.Max(c.g, c.b)) / 255f;
+                    float a = Mathf.Clamp01((m - t0) / (t1 - t0));
+                    if (a >= 1f) continue;
+                    if (a <= 0.001f) { outPx[i] = new Color32(0, 0, 0, 0); continue; }
+                    float s = Mathf.Min(1f / a, 4f);   // pixel = ink * a over black -> ink = pixel / a
+                    outPx[i] = new Color32((byte)Mathf.Clamp(c.r * s, 0, 255), (byte)Mathf.Clamp(c.g * s, 0, 255), (byte)Mathf.Clamp(c.b * s, 0, 255),
+                                           (byte)(a * c.a));
+                }
+            tex.SetPixels32(outPx);
+            tex.Apply();
         }
 
         // ---------------------------------------------------------------- image helpers

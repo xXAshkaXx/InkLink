@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0 (2026-12-15)
+- **AI Designer → Remove background: Auto / White / Black / Off.** Auto looks at the image edges and removes a white or a black background. Black removal only takes the dark area connected to the border, so black lines inside the design stay; *Black tolerance* sets how dark counts as background.
+- Changing the background setting re-does the shown designs at once, no need to generate again.
+- The AI is also asked to avoid black backgrounds.
+
 ## 0.8.9 (2026-12-15)
 - **AI Designer → Shape** is now a row of buttons (Square / Tall / Wide / Path strip). The old drop-down turned "Tall (sleeve / spine / long piece)" into a chain of sub-menus.
 - Same fix for the body part **Upper chest, collarbones**.
