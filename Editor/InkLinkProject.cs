@@ -351,6 +351,8 @@ namespace InkLink
         public bool menuToggles = true;
         [Tooltip("Name of the menu folder the tattoo toggles go into.")]
         public string menuFolder = "Tattoos";
+        [Tooltip("Glowing tattoos also get a '<name> glow off' toggle. Off by default: those toggles stop the tattoos from being merged into one mesh on upload.")]
+        public bool glowOffToggles = false;
         [Tooltip("Tattoo layer only: other material slots of the body mesh the tattoo may continue onto (e.g. the face/head).")]
         public List<int> extraSlots = new List<int>();
         public Mesh overlayMesh;                       // (old single-mesh layer, cleaned up on Apply)
@@ -369,7 +371,7 @@ namespace InkLink
             var sb = new System.Text.StringBuilder();
             sb.Append(originalMaterial ? originalMaterial.GetInstanceID() : 0).Append('|').Append(textureProperty).Append('|').Append(materialSlot)
               .Append('|').Append(string.Join(",", extraSlots ?? new List<int>())).Append('|').Append(string.Join(",", hiddenProperties ?? new List<string>()))
-              .Append('|').Append(outputSize).Append(highQuality).Append(tattooLayer).Append(menuToggles).Append(menuFolder);
+              .Append('|').Append(outputSize).Append(highQuality).Append(tattooLayer).Append(menuToggles).Append(menuFolder).Append(glowOffToggles);
             foreach (var v in colourVariants ?? new List<ColourVariant>()) sb.Append('~').Append(v == null ? "" : JsonUtility.ToJson(v));
             foreach (var l in layers) sb.Append('#').Append(l == null ? "" : JsonUtility.ToJson(l));
             return Hash128.Compute(sb.ToString()).ToString();

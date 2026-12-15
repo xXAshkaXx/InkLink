@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0 (2026-12-15)
+- **⚡ Optimize on upload** (Quality → Tattoo layer). When you upload, InkLink makes the tattoos cheap on the uploaded copy only; in the scene everything stays split up and editable:
+  - all tattoo objects become **one skinned mesh**. A tattoo's menu toggle keeps working (it now hides its part of the mesh with a blendshape).
+  - **blendshapes the tattoos don't use are removed.** Each tattoo object used to carry all of the body's blendshapes.
+  - **tattoo images are shrunk** to the size they are seen at (*Image sharpness*: Max / High / Normal). Images are never enlarged.
+  - **📊 How much does it save?** shows the numbers before you upload.
+- New option **'Glow off' toggles**, off by default. Those toggles animate the material, so a tattoo that has one can't be merged.
+
 ## 0.9.2 (2026-12-15)
 - **Apply no longer deletes your own objects.** Anything you put under *InkLink Tattoos* yourself (copies, hand-made colour versions) stays. InkLink's own tattoo objects are re-used instead of re-created, so their on/off state and your own toggles pointing at them keep working.
 - Objects you add under *InkLink Tattoos* yourself now also follow the body's blendshapes (stockings squish, body sliders). Before, only InkLink's own objects did, and the moved skin covered the others in places.

@@ -284,7 +284,7 @@ namespace InkLink
         /// In-game menu (VRCFury): "Tattoos/&lt;name&gt;" shows/hides the tattoo (on by default, saved);
         /// glowing tattoos also get "Tattoos/&lt;name&gt; glow off".
         /// </summary>
-        static void AddMenuToggles(GameObject root, GameObject target, SkinnedMeshRenderer smr, Animator avatar, InkLayer l, string name, string menuFolder, string assetFolder)
+        static void AddMenuToggles(GameObject root, GameObject target, SkinnedMeshRenderer smr, Animator avatar, InkLayer l, string name, string menuFolder, string assetFolder, bool glowOffToggle)
         {
 #if INKLINK_VRCFURY
             string Path(string item) => string.IsNullOrWhiteSpace(menuFolder) ? item : menuFolder.Trim().TrimEnd('/') + "/" + item;
@@ -293,7 +293,7 @@ namespace InkLink
             show.GetActions().AddTurnOn(target);
             show.SetDefaultOn();
             show.SetSaved();
-            if (l.glow)
+            if (l.glow && glowOffToggle)
             {
                 var clip = new AnimationClip { name = name + " glow off" };
                 var path = AnimationUtility.CalculateTransformPath(smr.transform, avatar.transform);
@@ -467,7 +467,7 @@ namespace InkLink
                 smr.receiveShadows = false;
                 for (int i = 0; i < mesh.blendShapeCount && i < body.sharedMesh.blendShapeCount; i++)
                     smr.SetBlendShapeWeight(i, body.GetBlendShapeWeight(i));
-                if (project.menuToggles) AddMenuToggles(root, go, smr, avatar, l, name, project.menuFolder, folder);
+                if (project.menuToggles) AddMenuToggles(root, go, smr, avatar, l, name, project.menuFolder, folder, project.glowOffToggles);
                 layerSkins.Add(smr);
                 built.Add((name, index, mesh, mats, l));
             }

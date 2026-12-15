@@ -557,6 +557,12 @@ namespace InkLink
                 }
                 if (mt && !InkLinkApply.HasVRCFury)
                     EditorGUILayout.HelpBox("Menu toggles need VRCFury (free, add it in VCC). Without it you can still switch the tattoo objects on/off yourself.", MessageType.Info);
+                using (new EditorGUI.DisabledScope(!mt))
+                {
+                    bool go = EditorGUILayout.Toggle(new GUIContent("'Glow off' toggles", "Glowing tattoos also get a '<name> glow off' toggle. Those toggles keep the tattoos from being merged into one mesh on upload."), project.glowOffToggles);
+                    if (go != project.glowOffToggles) { Undo.RecordObject(project, "InkLink glow off toggles"); project.glowOffToggles = go; EditorUtility.SetDirty(project); so.Update(); }
+                }
+                DrawOptimize();
                 EditorGUI.indentLevel--;
             }
             bool hq = EditorGUILayout.Toggle(new GUIContent("Sharp compression", "High quality compression (BC7 on PC): crisp lines instead of blocky/blurry ones. Twice the memory of normal compression."), project.highQuality);
@@ -767,6 +773,35 @@ namespace InkLink
             }
             DrawAnimation(el);
             DrawGlow(el);
+        }
+
+        // ---- optimize on upload
+        string optimizeReport;
+
+        void DrawOptimize()
+        {
+            bool on = EditorGUILayout.Toggle(new GUIContent("⚡ Optimize on upload",
+                "When you upload, the tattoos are merged into one mesh, unused blendshapes are removed and the images are shrunk to the size they are seen at. " +
+                "Only the uploaded copy changes: in the scene everything stays editable."), InkLinkOptimize.Enabled);
+            if (on != InkLinkOptimize.Enabled) InkLinkOptimize.Enabled = on;
+            using (new EditorGUI.DisabledScope(!on))
+            {
+                int[] values = { 6000, 4000, 2500 };
+                string[] names = { "Max (0.17 mm per pixel)", "High (0.25 mm per pixel)", "Normal (0.4 mm per pixel)" };
+                int idx = System.Array.IndexOf(values, InkLinkOptimize.Density); if (idx < 0) idx = 1;
+                int ni = EditorGUILayout.Popup(new GUIContent("Image sharpness", "How big the tattoo images stay after shrinking. Images are never enlarged."), idx, names);
+                if (ni != idx) { InkLinkOptimize.Density = values[ni]; optimizeReport = null; }
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.Space(EditorGUI.indentLevel * 15);
+                    if (GUILayout.Button(new GUIContent("📊 How much does it save?", "Measures your applied tattoos (nothing changes).")) && avatar)
+                    {
+                        try { optimizeReport = InkLinkOptimize.Run(avatar.gameObject, false).ToString(); }
+                        catch (Exception e) { optimizeReport = "Couldn't measure: " + e.Message; }
+                    }
+                }
+                if (!string.IsNullOrEmpty(optimizeReport)) EditorGUILayout.HelpBox(optimizeReport, MessageType.Info);
+            }
         }
 
         // ---- white ink: the tattoo layer darkens the skin like real ink, so white ink on light skin can't be seen
