@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.9 (2026-12-15)
+- **AI Designer → Shape** is now a row of buttons (Square / Tall / Wide / Path strip). The old drop-down turned "Tall (sleeve / spine / long piece)" into a chain of sub-menus.
+- Same fix for the body part **Upper chest, collarbones**.
+
 ## 0.8.8 (2026-12-15)
 - **🛡 Cover zone**: a tattoo can hide the tattoos below it even where it has no ink of its own, e.g. the white inside a skull no longer lets the roses underneath show through. Paint the zone with a brush, or click **✨ Fill the outline** to cover the whole silhouette (holes included) automatically. Button under Edge fade; the zone is saved in `Cover zones` next to the project.
 

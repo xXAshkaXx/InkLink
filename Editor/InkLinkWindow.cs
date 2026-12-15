@@ -961,7 +961,7 @@ namespace InkLink
             ("Chest (front)", HumanBodyBones.Chest, 0f),
             ("Upper back", HumanBodyBones.Chest, 180f),
             ("Shoulder blades", HumanBodyBones.UpperChest, 180f),
-            ("Upper chest / collarbones", HumanBodyBones.UpperChest, 0f),
+            ("Upper chest, collarbones", HumanBodyBones.UpperChest, 0f),
             ("Belly", HumanBodyBones.Spine, 0f),
             ("Lower back", HumanBodyBones.Spine, 180f),
             ("Hips (front)", HumanBodyBones.Hips, 0f),

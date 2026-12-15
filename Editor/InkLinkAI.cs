@@ -185,8 +185,18 @@ namespace InkLink
                 lora = li == 0 ? "" : opts[li];
                 if (!string.IsNullOrEmpty(lora)) loraWeight = EditorGUILayout.Slider("  Strength", loraWeight, 0.1f, 1.5f);
             }
-            aspect = EditorGUILayout.Popup(new GUIContent("Shape", "Tall for long pieces (arm/leg sleeves, spine, a dragon down the body), wide for chest/back pieces."),
-                aspect, new[] { "Square", "Tall (sleeve / spine / long piece)", "Wide (chest / shoulders)", "Path strip (seamless, repeats along a Path: snake body, chain, vine)" });
+            // buttons, not a popup: a "/" in a popup label makes a sub-menu (Tall > sleeve > spine > ...)
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.PrefixLabel(new GUIContent("Shape", "Tall for long pieces (arm and leg sleeves, spine, a dragon down the body), wide for chest and back pieces."));
+                aspect = GUILayout.Toolbar(aspect, new[]
+                {
+                    new GUIContent("Square"),
+                    new GUIContent("Tall", "Long pieces: sleeves, legs, spine"),
+                    new GUIContent("Wide", "Chest, shoulders, back"),
+                    new GUIContent("Path strip", "Seamless strip that repeats along a Path: snake body, chain, vine"),
+                });
+            }
             if (aspect == 3)
                 EditorGUILayout.HelpBox("Makes a narrow strip whose top joins its bottom, so it can repeat forever along a Path (e.g. snake scales). " +
                                         "Describe only the repeating part (\"snake scales\", \"chain links\", \"thorny vine\"), not a whole animal.", MessageType.None);
