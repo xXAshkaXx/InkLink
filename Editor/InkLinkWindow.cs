@@ -710,6 +710,21 @@ namespace InkLink
                     Prop(el, "rotation", "Rotation (°)");
                 }
                 Prop(el, "mirror"); Prop(el, "opacity"); Prop(el, "brightness", "Brightness"); Prop(el, "edgeFade", "Edge fade (%)");
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    var cm = el.FindPropertyRelative("coverMask");
+                    EditorGUILayout.PrefixLabel(new GUIContent("Cover zone", cm.tooltip));
+                    using (new EditorGUI.DisabledScope(!el.FindPropertyRelative("image").objectReferenceValue))
+                        if (GUILayout.Button(new GUIContent(cm.objectReferenceValue ? "🛡 Edit cover zone…" : "🛡 Paint cover zone…",
+                            "Hide the tattoos below this one where this tattoo has no ink, e.g. the white inside a skull.")))
+                        {
+                            so.ApplyModifiedProperties();
+                            int sel = selectedLayer;
+                            EditorApplication.delayCall += () => InkLinkColourPicker.Open(this, sel, -1, true);
+                        }
+                    using (new EditorGUI.DisabledScope(!cm.objectReferenceValue))
+                        if (GUILayout.Button(new GUIContent("×", "Remove the cover zone"), GUILayout.Width(22))) cm.objectReferenceValue = null;
+                }
                 if ((InkShape)el.FindPropertyRelative("mode").enumValueIndex == InkShape.Wrap)
                 {
                     Prop(el, "fillAround", "Fill all around");

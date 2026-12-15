@@ -18,17 +18,20 @@ namespace InkLink
         Vector2 scroll;
         Color hover; bool hasHover;
         // zone painting: only picked colours inside the zone glow
-        [SerializeField] int mode;                 // 0 = pick colours, 1 = paint zone
+        [SerializeField] int mode;                 // 0 = pick colours, 1 = paint glow zone, 2 = paint cover zone
         [SerializeField] float brush = 0.06f;      // brush radius, fraction of the image width
+        [SerializeField] float gapClose = 0.012f;  // Fill outline: gaps up to this size (fraction of the width) count as closed
         Texture2D zone;                            // CPU copy of the zone mask being painted (white = glows)
         Texture2D zoneSource;
         Texture2D zoneOverlay;                     // what the zone looks like over the image
         bool zoneDirty, painting;
 
-        public static void Open(InkLinkWindow owner, int layerIndex, int glowIndex = -1)
+        public static void Open(InkLinkWindow owner, int layerIndex, int glowIndex = -1, bool cover = false)
         {
-            var w = GetWindow<InkLinkColourPicker>(true, "InkLink - pick glow colours", true);
-            w.owner = owner; w.layerIndex = layerIndex; w.glowIndex = glowIndex;
+            var w = GetWindow<InkLinkColourPicker>(true, cover ? "InkLink - cover zone" : "InkLink - pick glow colours", true);
+            if (w.zoneDirty) w.SaveZone();
+            w.owner = owner; w.layerIndex = layerIndex; w.glowIndex = cover ? -1 : glowIndex;
+            if (cover) w.mode = 2; else if (w.mode == 2) w.mode = 0;
             w.minSize = new Vector2(420, 480);
             w.wantsMouseMove = true;
             w.Show();
@@ -62,15 +65,25 @@ namespace InkLink
             if (zoneOverlay) DestroyImmediate(zoneOverlay);
         }
 
-        Texture2D ZoneMask(InkLayer l) { var g = Effect(l); return g != null ? g.glowMask : l.glowMask; }
+        /// <summary>Which mask is painted: 1 = glow zone, 2 = cover zone.</summary>
+        int Target => mode == 2 ? 2 : 1;
+        int zoneTarget = 1;    // which mask the zone in memory belongs to
+
+        Texture2D ZoneMask(InkLayer l, int target)
+        {
+            if (target == 2) return l.coverMask;
+            var g = Effect(l); return g != null ? g.glowMask : l.glowMask;
+        }
 
         Texture2D zoneImage;   // the tattoo image the zone belongs to
         void EnsureZone(InkLayer l)
         {
-            var current = ZoneMask(l);
-            if (zone && zoneSource == current && zoneImage == l.image) return;
+            var current = ZoneMask(l, Target);
+            if (zone && zoneSource == current && zoneImage == l.image && zoneTarget == Target) return;
+            if (zone && zoneDirty) SaveZone();   // painted, then switched: keep what was painted
+            current = ZoneMask(l, Target);
             if (zone) DestroyImmediate(zone);
-            zoneSource = current; zoneImage = l.image; _zoneEmpty = null;
+            zoneSource = current; zoneImage = l.image; zoneTarget = Target; _zoneEmpty = null;
             int w = Mathf.Min(512, l.image.width), h = Mathf.Max(8, Mathf.RoundToInt(w * (float)l.image.height / l.image.width));
             zone = new Texture2D(w, h, TextureFormat.RGBA32, false, true) { hideFlags = HideFlags.HideAndDontSave };
             if (current)
@@ -102,7 +115,8 @@ namespace InkLink
             }
             var z = zone.GetPixels32();
             var o = new Color32[z.Length];
-            for (int i = 0; i < z.Length; i++) o[i] = z[i].r > 127 ? new Color32(80, 255, 120, 90) : new Color32(0, 0, 0, 150);
+            var on = zoneTarget == 2 ? new Color32(255, 140, 60, 110) : new Color32(80, 255, 120, 90);
+            for (int i = 0; i < z.Length; i++) o[i] = z[i].r > 127 ? on : new Color32(0, 0, 0, 150);
             zoneOverlay.SetPixels32(o); zoneOverlay.Apply();
         }
 
@@ -133,12 +147,15 @@ namespace InkLink
             zoneDirty = false;
             var l = Layer;
             if (l == null || !zone || !owner || !owner.Project) return;
-            if (ZoneEmpty()) { Change(l, () => SetZone(l, null)); zoneSource = null; return; }
-            string dir = System.IO.Path.GetDirectoryName(AssetDatabase.GetAssetPath(owner.Project)).Replace('\\', '/') + "/Glow zones";
-            if (!AssetDatabase.IsValidFolder(dir)) AssetDatabase.CreateFolder(System.IO.Path.GetDirectoryName(dir).Replace('\\', '/'), "Glow zones");
-            var existing = ZoneMask(l);
+            int t = zoneTarget;
+            if (ZoneEmpty()) { Change(l, () => SetZone(l, t, null)); zoneSource = null; return; }
+            string folder = t == 2 ? "Cover zones" : "Glow zones";
+            string dir = System.IO.Path.GetDirectoryName(AssetDatabase.GetAssetPath(owner.Project)).Replace('\\', '/') + "/" + folder;
+            if (!AssetDatabase.IsValidFolder(dir)) AssetDatabase.CreateFolder(System.IO.Path.GetDirectoryName(dir).Replace('\\', '/'), folder);
+            var existing = ZoneMask(l, t);
             string path = existing && AssetDatabase.GetAssetPath(existing).StartsWith(dir) ? AssetDatabase.GetAssetPath(existing)
-                : AssetDatabase.GenerateUniqueAssetPath($"{dir}/{l.name} zone{(glowIndex >= 0 ? " " + (glowIndex + 2) : "")}.png");
+                : AssetDatabase.GenerateUniqueAssetPath(t == 2 ? $"{dir}/{l.name} cover.png"
+                    : $"{dir}/{l.name} zone{(glowIndex >= 0 ? " " + (glowIndex + 2) : "")}.png");
             System.IO.File.WriteAllBytes(path, zone.EncodeToPNG());
             AssetDatabase.ImportAsset(path);
             if (AssetImporter.GetAtPath(path) is TextureImporter imp)
@@ -148,14 +165,76 @@ namespace InkLink
                 imp.SaveAndReimport();
             }
             var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
-            Change(l, () => SetZone(l, tex));
+            Change(l, () => SetZone(l, t, tex));
             zoneSource = tex;
         }
 
-        void SetZone(InkLayer l, Texture2D t)
+        void SetZone(InkLayer l, int target, Texture2D t)
         {
+            if (target == 2) { l.coverMask = t; return; }
             var g = Effect(l);
             if (g != null) g.glowMask = t; else l.glowMask = t;
+        }
+
+        /// <summary>
+        /// Cover zone from the tattoo's outline: everything inside its silhouette (holes included, e.g. the white of a skull).
+        /// Small gaps in the outline are closed first, so the inside doesn't leak out through them.
+        /// </summary>
+        void FillOutline(Texture2D img)
+        {
+            EnsureReadable(img);
+            int w = zone.width, h = zone.height;
+            var ink = new bool[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    ink[y * w + x] = readable.GetPixelBilinear((x + 0.5f) / w, (y + 0.5f) / h).a > 0.15f;
+            int gap = Mathf.Max(2, Mathf.RoundToInt(w * gapClose));
+            var closed = Grow(ink, w, h, gap, true);
+            // flood the outside from the border
+            var outside = new bool[w * h];
+            var stack = new Stack<int>();
+            void Seed(int i) { if (!closed[i] && !outside[i]) { outside[i] = true; stack.Push(i); } }
+            for (int x = 0; x < w; x++) { Seed(x); Seed((h - 1) * w + x); }
+            for (int y = 0; y < h; y++) { Seed(y * w); Seed(y * w + w - 1); }
+            while (stack.Count > 0)
+            {
+                int i = stack.Pop(), x = i % w, y = i / w;
+                if (x > 0) Seed(i - 1);
+                if (x < w - 1) Seed(i + 1);
+                if (y > 0) Seed(i - w);
+                if (y < h - 1) Seed(i + w);
+            }
+            var inside = new bool[w * h];
+            for (int i = 0; i < inside.Length; i++) inside[i] = !outside[i];
+            inside = Grow(inside, w, h, gap, false);   // shrink back to the real outline
+            var px = zone.GetPixels32();
+            for (int i = 0; i < px.Length; i++)
+                if (inside[i] || ink[i]) px[i] = new Color32(255, 255, 255, 255);
+            zone.SetPixels32(px); zone.Apply();
+            RebuildOverlay(); SaveZone(); _zoneEmpty = null;
+        }
+
+        /// <summary>Square grow (dilate) or shrink (erode) of a mask by r pixels, separable.</summary>
+        static bool[] Grow(bool[] m, int w, int h, int r, bool dilate)
+        {
+            var tmp = new bool[w * h]; var res = new bool[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    bool v = !dilate;
+                    for (int k = Mathf.Max(0, x - r); k <= Mathf.Min(w - 1, x + r); k++)
+                        if (m[y * w + k] == dilate) { v = dilate; break; }
+                    tmp[y * w + x] = v;
+                }
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    bool v = !dilate;
+                    for (int k = Mathf.Max(0, y - r); k <= Mathf.Min(h - 1, y + r); k++)
+                        if (tmp[k * w + x] == dilate) { v = dilate; break; }
+                    res[y * w + x] = v;
+                }
+            return res;
         }
 
         void EnsureReadable(Texture2D img)
@@ -181,13 +260,23 @@ namespace InkLink
             EnsureReadable(l.image);
             var keys = Keys(l);
 
+            mode = GUILayout.Toolbar(mode, new[] { "🎨 Pick colours", "🖌 Glow zone", "🛡 Cover zone" }, GUILayout.Height(24));
             EnsureZone(l);
-            mode = GUILayout.Toolbar(mode, new[] { "🎨 Pick colours", "🖌 Paint zone" }, GUILayout.Height(24));
             EditorGUILayout.LabelField(mode == 0
                 ? $"{l.name}{(glowIndex >= 0 ? $" - glow effect {glowIndex + 2}" : "")}: click a colour in the image to make it glow"
-                : "Paint where the picked colours may glow (e.g. only the eyes). Left = paint, right or Shift = erase. Nothing painted = everywhere.",
+                : mode == 1
+                ? "Paint where the picked colours may glow (e.g. only the eyes). Left = paint, right or Shift = erase. Nothing painted = everywhere."
+                : $"{l.name}: paint where this tattoo hides the tattoos below it, even where it has no ink (e.g. the white inside a skull). " +
+                  "Left = paint, right or Shift = erase. The tattoo must be lower in the list (= on top) than the ones it covers.",
                 EditorStyles.wordWrappedLabel);
-            if (mode == 1)
+            if (mode == 2)
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    if (GUILayout.Button(new GUIContent("✨ Fill the outline", "Covers everything inside the tattoo's outline, holes included. Fine-tune with the brush after."), GUILayout.Height(22)))
+                        FillOutline(l.image);
+                    gapClose = EditorGUILayout.Slider(new GUIContent("Close gaps", "Gaps in the outline up to this size count as closed (bigger = fills more)."), gapClose, 0.002f, 0.05f);
+                }
+            if (mode != 0)
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     brush = EditorGUILayout.Slider("Brush size", brush, 0.01f, 0.3f);
@@ -210,12 +299,12 @@ namespace InkLink
             scroll = GUI.BeginScrollView(area, scroll, new Rect(0, 0, Mathf.Max(size.x, area.width - 16), Mathf.Max(size.y, area.height - 16)));
             var r = new Rect(Mathf.Max(0, (area.width - size.x) * 0.5f), Mathf.Max(0, (area.height - size.y) * 0.5f), size.x, size.y);
             EditorGUI.DrawTextureTransparent(r, l.image, ScaleMode.StretchToFill);
-            bool showZone = mode == 1 || !ZoneEmptyCached;
+            bool showZone = mode != 0 || !ZoneEmptyCached;
             if (showZone && zoneOverlay) GUI.DrawTexture(r, zoneOverlay, ScaleMode.StretchToFill, true);
 
             var e = Event.current;
             hasHover = false;
-            if (mode == 1)
+            if (mode != 0)
             {
                 if (r.Contains(e.mousePosition))
                 {

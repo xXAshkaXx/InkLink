@@ -220,6 +220,9 @@ namespace InkLink
         [Range(0.02f, 1f)] public float glowTolerance = 0.25f;
         [Tooltip("Black & white image the same shape as the tattoo: white = glows.")]
         public Texture2D glowMask;
+        [Tooltip("Cover zone: white parts of this mask hide the tattoos below this one, even where this tattoo has no ink " +
+                 "(e.g. the white inside a skull). Paint it with the Cover zone button.")]
+        public Texture2D coverMask;
         [Tooltip("What colour the glow has.")]
         public GlowColour glowColourMode = GlowColour.Custom;
         public Color glowColour = new Color(0.22f, 1f, 0.53f, 1f);

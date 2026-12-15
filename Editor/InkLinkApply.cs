@@ -128,6 +128,9 @@ namespace InkLink
         public static void SetupLayerMaterial(Material m, InkLayer l)
         {
             m.SetTexture("_Decal", l.image);
+            // the cover zone belongs to the tattoo's own image (not to the tail/head pieces of a Path tattoo)
+            var cover = l.coverMask && l.Owner.image == l.image ? l.coverMask : null;
+            m.SetTexture("_CoverMask", cover ? cover : Texture2D.blackTexture);
             SetAnimation(m, l);
             m.SetColor("_Tint", l.tint);
             m.SetFloat("_Opacity", l.opacity);

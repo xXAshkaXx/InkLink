@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.8 (2026-12-15)
+- **🛡 Cover zone**: a tattoo can hide the tattoos below it even where it has no ink of its own, e.g. the white inside a skull no longer lets the roses underneath show through. Paint the zone with a brush, or click **✨ Fill the outline** to cover the whole silhouette (holes included) automatically. Button under Edge fade; the zone is saved in `Cover zones` next to the project.
+
 ## 0.8.7 (2026-12-14)
 - **Hide clothes** reveals cut-away UV tiles only on the tattooed skin material, not on other slots of the body mesh (Godfall uses tiles to switch between the furry face and the human head).
 

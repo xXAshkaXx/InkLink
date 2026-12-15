@@ -25,6 +25,7 @@ Shader "InkLink/Tattoo Layer"
         [HideInInspector] _AnimClock ("Editor preview clock (0 = real time)", Float) = 0
         _RepeatY ("Repeats along the height (Path, 0 = off)", Float) = 0
 
+        [NoScaleOffset] _CoverMask ("Cover zone (white = hides the tattoos below)", 2D) = "black" {}
         [HideInInspector] _Order ("Layer order (higher = on top, covers the ones below)", Range(0,255)) = 0
         [HideInInspector] _InkOff ("Glow only (extra glow effect)", Float) = 0
         [Header(Glow and AudioLink)]
@@ -61,7 +62,7 @@ Shader "InkLink/Tattoo Layer"
         CGINCLUDE
         #include "UnityCG.cginc"
 
-        sampler2D _Decal, _SkinTex, _GlowMask;
+        sampler2D _Decal, _SkinTex, _GlowMask, _CoverMask;
         float4 _Tint, _SkinColor, _GlowColor;
         float4 _GlowKey0, _GlowKey1, _GlowKey2, _GlowKey3, _GlowKey4, _GlowKey5, _GlowKey6, _GlowKey7;
         float _Opacity, _FlipX, _RepeatY, _Brightness, _EdgeFade;
@@ -432,9 +433,24 @@ Shader "InkLink/Tattoo Layer"
                 return o;
             }
 
+            // cover zone: painted parts of the image hide the tattoos below even where there is no ink
+            float CoverZone(v2f i)
+            {
+                bool wraps = any(abs(i.turn) > 1e-5);
+                float c = 0;
+                [unroll] for (int k = -2; k <= 2; k++)
+                {
+                    if (k != 0 && !wraps) continue;
+                    float2 uv = i.uv + k * i.turn, dx = 0, dy = 0;
+                    if (!InkUV(uv, dx, dy)) continue;
+                    c = max(c, tex2Dlod(_CoverMask, float4(uv, 0, 0)).r);
+                }
+                return c;
+            }
+
             fixed4 fragCover(v2f i) : SV_Target
             {
-                clip(InkCover(i) - 0.35);
+                clip(max(InkCover(i), CoverZone(i)) - 0.35);
                 return 0;
             }
             ENDCG
