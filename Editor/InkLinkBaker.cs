@@ -30,11 +30,16 @@ namespace InkLink
         readonly Dictionary<string, Color32[]> _maskCache = new Dictionary<string, Color32[]>();
         readonly Dictionary<string, float> _radiusCache = new Dictionary<string, float>();
         Material _mat;
-        RenderTexture _cov, _ink, _ink2;
+        RenderTexture _ink;   // coverage + dilated ink are temporary per bake (saves 2 full-size targets of VRAM)
+        string _maskOnMesh;   // which cached bone mask is currently in _mesh.colors32 (skip re-uploading the same one)
         public RenderTexture Result { get; private set; }
 
-        public InkLinkBaker(Animator avatar, SkinnedMeshRenderer renderer, int slot, int[] extraSlots = null)
+        /// <summary>UV channel (0-3) of the body mesh the skin texture uses. Resolved once in the constructor.</summary>
+        public readonly int uvChannel;
+
+        public InkLinkBaker(Animator avatar, SkinnedMeshRenderer renderer, int slot, int[] extraSlots = null, int uvChannel = 0)
         {
+            this.uvChannel = Mathf.Clamp(uvChannel, 0, 3);
             this.extraSlots = extraSlots ?? new int[0];
             this.avatar = avatar;
             this.renderer = renderer;
@@ -68,7 +73,7 @@ namespace InkLink
             _mesh = new Mesh { hideFlags = HideFlags.HideAndDontSave, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             _mesh.vertices = _verts;
             _mesh.normals = nrm;
-            _mesh.uv = src.uv;
+            _mesh.SetUVs(0, SkinUVs(src));
             _mesh.colors32 = new Color32[_verts.Length];
             _mesh.SetTriangles(_tris, 0);
             _mesh.SetUVs(1, new List<Vector4>(new Vector4[_verts.Length]));
@@ -139,7 +144,60 @@ namespace InkLink
                 (tex && mats[i] && mats[i].HasProperty("_MainTex") && mats[i].GetTexture("_MainTex") == tex)).ToArray();
         }
 
-        public RenderTexture DebugInk => _ink2;
+        /// <summary>
+        /// UVs of <see cref="uvChannel"/> as Vector2. A channel the mesh doesn't have falls back to UV0
+        /// (<see cref="UvFallback"/> is set so the window can warn).
+        /// </summary>
+        public List<Vector2> SkinUVs(Mesh m)
+        {
+            var l = new List<Vector2>();
+            if (uvChannel > 0) m.GetUVs(uvChannel, l);
+            UvFallback = uvChannel > 0 && l.Count != m.vertexCount;
+            if (uvChannel == 0 || UvFallback) { l.Clear(); m.GetUVs(0, l); }
+            return l;
+        }
+        public bool UvFallback { get; private set; }
+
+        // Diagnostics only (self-test): rebuilt on request from the last bake, so normal use never keeps them in VRAM.
+        RenderTexture _dbgCov, _dbgInk;
+        public RenderTexture DebugCoverage
+        {
+            get
+            {
+                if (!_ink) return null;
+                if (!_dbgCov) _dbgCov = MakeRT(_ink.width, _ink.height, "InkLink Coverage (debug)");
+                DrawUV(_dbgCov, 1, Color.clear);
+                return _dbgCov;
+            }
+        }
+        public RenderTexture DebugInk
+        {
+            get
+            {
+                if (!_ink) return null;
+                if (!_dbgInk) _dbgInk = MakeRT(_ink.width, _ink.height, "InkLink Ink Dilated (debug)");
+                _mat.SetTexture("_Cov", DebugCoverage);
+                Graphics.Blit(_ink, _dbgInk, _mat, 2);
+                _mat.SetTexture("_Cov", null);
+                return _dbgInk;
+            }
+        }
+
+        /// <summary>
+        /// UV channel a material samples the given texture with: Poiyomi stores it in "&lt;texture&gt;UV" (_MainTexUV = 0..3 for UV0-UV3;
+        /// higher values are panosphere/world projections -> UV0). Other shaders: UV0.
+        /// </summary>
+        public static int DetectUvChannel(Material m, string textureProperty)
+        {
+            string p = (string.IsNullOrEmpty(textureProperty) ? "_MainTex" : textureProperty) + "UV";
+            if (!m || !m.HasProperty(p)) return 0;
+            int v = Mathf.RoundToInt(m.GetFloat(p));
+            return v >= 0 && v <= 3 ? v : 0;
+        }
+
+        /// <summary>The project's UV channel: its own choice, or (Auto = -1) what the skin material uses.</summary>
+        public static int ResolveUvChannel(InkLinkProject p) =>
+            p.uvChannel >= 0 ? Mathf.Clamp(p.uvChannel, 0, 3) : DetectUvChannel(p.originalMaterial, p.textureProperty);
 
         /// <summary>Diagnostics: how many vertices belong to the body part and how far they are from the bone.</summary>
         public string Stats(HumanBodyBones b)
@@ -159,7 +217,6 @@ namespace InkLink
             string r = rad.Count == 0 ? "-" : $"{rad[0]:F3}/{rad[rad.Count / 2]:F3}/{rad[rad.Count - 1]:F3}";
             return $"{b}: masked={n} inRange={inRange} radius min/med/max={r}";
         }
-        public RenderTexture DebugCoverage => _cov;
         HashSet<Transform> _humanSet;
         Dictionary<Transform, HumanBodyBones> _humanName;
 
@@ -351,6 +408,13 @@ namespace InkLink
         }
 
         // ---------- baking ----------
+        static RenderTexture Temp(int w, int h)
+        {
+            var rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            rt.filterMode = FilterMode.Bilinear; rt.wrapMode = TextureWrapMode.Clamp;
+            return rt;
+        }
+
         static RenderTexture MakeRT(int w, int h, string name, bool forDisplay = false)
         {
             var rt = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB)
@@ -365,11 +429,8 @@ namespace InkLink
         {
             if (Result && Result.width == w && Result.height == h) return;
             ReleaseTargets();
-            _cov = MakeRT(w, h, "InkLink Coverage");
             _ink = MakeRT(w, h, "InkLink Ink");
-            _ink2 = MakeRT(w, h, "InkLink Ink Dilated");
             Result = MakeRT(w, h, "InkLink Result", true);
-            DrawUV(_cov, 1, Color.clear);
         }
 
         void DrawUV(RenderTexture target, int pass, Color? clear)
@@ -406,7 +467,8 @@ namespace InkLink
                 if (!avatar.GetBoneTransform(l.bone)) continue;
                 var f = GetFrame(l.bone);
                 float radius = Radius(l, f);
-                _mesh.colors32 = Mask(l);
+                string mk = $"{l.bone}|{l.spread}";
+                if (_maskOnMesh != mk) { _mesh.colors32 = Mask(l); _maskOnMesh = mk; }   // masks are cached; only upload a different one
                 _mat.SetTexture("_Decal", l.image);
                 InkLinkApply.SetAnimation(_mat, l);   // painted into the skin: the first frame only
                 _mat.SetVector("_Origin", f.origin);
@@ -446,10 +508,22 @@ namespace InkLink
                 DrawUV(_ink, 0, null);
             }
 
-            _mat.SetTexture("_Cov", _cov);
-            Graphics.Blit(_ink, _ink2, _mat, 2);
-            _mat.SetTexture("_Ink", _ink2);
-            Graphics.Blit(baseTex ? baseTex : Texture2D.whiteTexture, Result, _mat, 3);
+            // coverage (which texels the body part's UVs use) and the dilated ink only live for this bake
+            var cov = Temp(w, h);
+            var ink2 = Temp(w, h);
+            try
+            {
+                DrawUV(cov, 1, Color.clear);
+                _mat.SetTexture("_Cov", cov);
+                Graphics.Blit(_ink, ink2, _mat, 2);
+                _mat.SetTexture("_Ink", ink2);
+                Graphics.Blit(baseTex ? baseTex : Texture2D.whiteTexture, Result, _mat, 3);
+            }
+            finally
+            {
+                _mat.SetTexture("_Cov", null); _mat.SetTexture("_Ink", null);
+                RenderTexture.ReleaseTemporary(cov); RenderTexture.ReleaseTemporary(ink2);
+            }
             return Result;
         }
 
@@ -494,8 +568,8 @@ namespace InkLink
 
         void ReleaseTargets()
         {
-            foreach (var rt in new[] { _cov, _ink, _ink2, Result }) if (rt) { rt.Release(); Object.DestroyImmediate(rt); }
-            _cov = _ink = _ink2 = null; Result = null;
+            foreach (var rt in new[] { _ink, Result, _dbgCov, _dbgInk }) if (rt) { rt.Release(); Object.DestroyImmediate(rt); }
+            _ink = null; Result = null; _dbgCov = _dbgInk = null;
         }
 
         // ---------- Tattoo layer: overlay mesh with the image's own UVs ----------
@@ -508,7 +582,7 @@ namespace InkLink
             layers = ExpandPaths(layers);
             used = new List<InkLayer>();
             var src = renderer.sharedMesh;
-            var mv = src.vertices; var mn = src.normals; var muv = src.uv;
+            var mv = src.vertices; var mn = src.normals; var muv = SkinUVs(src);
             var bw = src.boneWeights; var mcol = src.colors32;
             // mesh space -> world scale, for a tiny push along the normal (no z-fighting with the skin)
             float scale = 1f;
@@ -635,7 +709,7 @@ namespace InkLink
             var src = renderer.sharedMesh;
             var sub = new int[src.vertexCount];
             for (int sm = 0; sm < src.subMeshCount; sm++) foreach (int v in src.GetTriangles(sm)) sub[v] = sm;
-            var mats = renderer.sharedMaterials; var uv = src.uv;
+            var mats = renderer.sharedMaterials; var uv = SkinUVs(src);
             var cache = new Dictionary<int, (Color[] px, int w, Color tint)>();
             var outc = new List<Color>(idx.Count);
             foreach (int v in idx)
@@ -657,7 +731,7 @@ namespace InkLink
                     c = (px, w, tint); cache[sm] = c;
                 }
                 Color col = Color.white;
-                if (c.px != null && v < uv.Length)
+                if (c.px != null && v < uv.Count)
                 {
                     float u = Mathf.Repeat(uv[v].x, 1f), y = Mathf.Repeat(uv[v].y, 1f);
                     col = c.px[Mathf.Clamp((int)(y * c.w), 0, c.w - 1) * c.w + Mathf.Clamp((int)(u * c.w), 0, c.w - 1)];

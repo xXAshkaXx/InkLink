@@ -325,6 +325,8 @@ namespace InkLink
         public Material originalMaterial;
         [Tooltip("Texture property of the body material that holds the skin colour.")]
         public string textureProperty = "_MainTex";
+        [Tooltip("UV channel of the body mesh the skin texture uses. -1 = Auto (Poiyomi's UV setting of that texture, otherwise UV0).")]
+        public int uvChannel = -1;
         [Tooltip("Material slot (sub-mesh) of the body renderer.")]
         public int materialSlot = 0;
         [Tooltip("Path of the body renderer inside the avatar (so the project survives scene reloads).")]
@@ -369,7 +371,7 @@ namespace InkLink
         public string StateHash()
         {
             var sb = new System.Text.StringBuilder();
-            sb.Append(originalMaterial ? originalMaterial.GetInstanceID() : 0).Append('|').Append(textureProperty).Append('|').Append(materialSlot)
+            sb.Append(originalMaterial ? originalMaterial.GetInstanceID() : 0).Append('|').Append(textureProperty).Append('|').Append(uvChannel).Append('|').Append(materialSlot)
               .Append('|').Append(string.Join(",", extraSlots ?? new List<int>())).Append('|').Append(string.Join(",", hiddenProperties ?? new List<string>()))
               .Append('|').Append(outputSize).Append(highQuality).Append(tattooLayer).Append(menuToggles).Append(menuFolder).Append(glowOffToggles);
             foreach (var v in colourVariants ?? new List<ColourVariant>()) sb.Append('~').Append(v == null ? "" : JsonUtility.ToJson(v));

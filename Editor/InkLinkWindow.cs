@@ -463,6 +463,7 @@ namespace InkLink
 
             EnsureBaker();
             if (error != null) EditorGUILayout.HelpBox(error, MessageType.Error);
+            foreach (var w in InkLinkApply.Warnings) EditorGUILayout.HelpBox(w, MessageType.Warning);   // e.g. VRCFury Blendshape Link failed on the last Apply
 
             EditorGUILayout.Space(6);
             EditorGUI.BeginChangeCheck();
@@ -641,6 +642,24 @@ namespace InkLink
             }
             using (new EditorGUI.DisabledScope(true))
                 EditorGUILayout.ObjectField(" ", m.GetTexture(project.textureProperty), typeof(Texture2D), false, GUILayout.Height(18));
+
+            // UV channel the skin texture uses (Poiyomi can put the main texture on UV1-UV3)
+            int det = InkLinkBaker.DetectUvChannel(m, project.textureProperty);
+            var uvNames = new[] { $"Auto (UV{det})", "UV0", "UV1", "UV2", "UV3" };
+            EditorGUI.BeginChangeCheck();
+            int sel = EditorGUILayout.Popup(new GUIContent("UV channel", "Which UV set of the body mesh the skin texture uses. Auto reads Poiyomi's UV setting of that texture (other shaders: UV0). " +
+                "Change it only if tattoos land in the wrong place."), Mathf.Clamp(project.uvChannel + 1, 0, 4), uvNames);
+            if (EditorGUI.EndChangeCheck())
+            {
+                Undo.RecordObject(project, "InkLink UV channel");
+                ClearPreview();
+                project.uvChannel = sel - 1;
+                EditorUtility.SetDirty(project);
+                dirty = true;
+                so.Update();
+            }
+            if (baker != null && baker.UvFallback)
+                EditorGUILayout.HelpBox($"The body mesh has no UV{baker.uvChannel} - InkLink uses UV0 instead.", MessageType.Warning);
         }
 
         void DrawLayers()
@@ -1297,12 +1316,13 @@ namespace InkLink
 
         void EnsureBaker()
         {
-            if (baker != null && baker.slot == project.materialSlot && baker.renderer == body
+            int uvc = InkLinkBaker.ResolveUvChannel(project);
+            if (baker != null && baker.slot == project.materialSlot && baker.renderer == body && baker.uvChannel == uvc
                 && baker.extraSlots.OrderBy(x => x).SequenceEqual(project.extraSlots.OrderBy(x => x))) return;
             DisposeBaker();
             try
             {
-                baker = new InkLinkBaker(avatar, body, project.materialSlot, project.extraSlots.ToArray());
+                baker = new InkLinkBaker(avatar, body, project.materialSlot, project.extraSlots.ToArray(), uvc);
                 error = null;
                 dirty = true;
             }
@@ -1453,6 +1473,7 @@ namespace InkLink
         void RestoreOriginal()
         {
             ClearPreview();
+            InkLinkApply.Warnings.Clear();
             InkLinkApply.Restore(project, body);
             livePreview = false;
         }

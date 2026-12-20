@@ -22,9 +22,13 @@ namespace InkLink
         public static Texture BaseTexture(InkLinkProject project) =>
             project.originalMaterial ? project.originalMaterial.GetTexture(project.textureProperty) : null;
 
+        /// <summary>Problems of the last Apply that the user should see in the InkLink window (not only in the console).</summary>
+        public static readonly List<string> Warnings = new List<string>();
+
         /// <summary>Bakes, saves and assigns. Returns the texture asset path. Original files are never modified.</summary>
         public static string Apply(InkLinkProject project, Animator avatar, SkinnedMeshRenderer body, InkLinkBaker baker)
         {
+            Warnings.Clear();
             var baseTex = BaseTexture(project) as Texture2D;
             if (!baseTex) throw new System.InvalidOperationException("The skin texture slot of the original material is empty.");
 
@@ -73,7 +77,24 @@ namespace InkLink
             return texPath;
         }
 
+        // The package's own textures, found by GUID (from their .meta files) so InkLink also works when it was
+        // imported into Assets/ (e.g. from a .unitypackage) instead of Packages/. The path and a name search are fallbacks.
+        const string OffGuid = "1131bdb65f3b459aa5351d25614dcf68", FlatNormalGuid = "770b59ce2c6e4a94a4f71363a2d7e049";
         const string TexDir = "Packages/dev.inklink.tattoo/Textures/";
+
+        static Texture2D PackageTexture(string guid, string file)
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            var t = string.IsNullOrEmpty(path) ? null : AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (!t) t = AssetDatabase.LoadAssetAtPath<Texture2D>(TexDir + file);
+            if (!t)
+                foreach (var g in AssetDatabase.FindAssets(Path.GetFileNameWithoutExtension(file) + " t:Texture2D"))
+                {
+                    var p = AssetDatabase.GUIDToAssetPath(g);
+                    if (Path.GetFileName(p) == file) { t = AssetDatabase.LoadAssetAtPath<Texture2D>(p); if (t) break; }
+                }
+            return t;
+        }
 
         /// <summary>
         /// What a switched-off skin layer gets: black (masks, decals, matcaps = "nothing here") or a flat normal.
@@ -81,8 +102,9 @@ namespace InkLink
         /// </summary>
         static Texture OffTexture(Material m, string prop)
         {
-            var t = AssetDatabase.LoadAssetAtPath<Texture2D>(TexDir + (LooksLikeNormal(m, prop) ? "InkLink Flat Normal.png" : "InkLink Off.png"));
-            if (!t) Debug.LogWarning($"[InkLink] Missing {TexDir} textures - '{prop}' is left empty (reinstall InkLink).");
+            bool normal = LooksLikeNormal(m, prop);
+            var t = normal ? PackageTexture(FlatNormalGuid, "InkLink Flat Normal.png") : PackageTexture(OffGuid, "InkLink Off.png");
+            if (!t) Debug.LogWarning($"[InkLink] InkLink's own textures are missing - '{prop}' is left empty (reinstall InkLink).");
             return t;
         }
 
@@ -322,7 +344,9 @@ namespace InkLink
                 var vfType = asm?.GetType("VF.Model.VRCFury");
                 var linkType = asm?.GetType("VF.Model.Feature.BlendShapeLink");
                 var skinType = asm?.GetType("VF.Model.Feature.BlendShapeLink+LinkSkin");
-                if (vfType == null || linkType == null || skinType == null) return;
+                if (asm == null) return;   // no VRCFury: nothing to link, not an error
+                if (vfType == null || linkType == null || skinType == null)
+                    throw new System.Exception("this VRCFury version has no Blendshape Link where InkLink expects it");
                 const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
                 var link = System.Activator.CreateInstance(linkType, true);
                 var list = (System.Collections.IList)linkType.GetField("linkSkins", F).GetValue(link);
@@ -347,7 +371,11 @@ namespace InkLink
             }
             catch (System.Exception e)
             {
-                Debug.LogWarning("InkLink: could not link the tattoo layer to the body's blendshapes (VRCFury Blendshape Link): " + e.Message);
+                string msg = "Couldn't link the tattoo layer to the body's blendshapes (VRCFury Blendshape Link): " + e.Message +
+                             ". Tattoos may not follow body shape changes from your outfit toggles (e.g. a squish under socks). " +
+                             "Update InkLink, or report it on GitHub with your VRCFury version.";
+                Warnings.Add(msg);
+                Debug.LogWarning("InkLink: " + msg);
             }
         }
 

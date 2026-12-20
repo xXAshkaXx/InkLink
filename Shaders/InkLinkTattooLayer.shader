@@ -152,6 +152,11 @@ Shader "InkLink/Tattoo Layer"
         // and the ones below skip those pixels - so the top tattoo covers them instead of both mixing.
 
         // ---- pass 1: ink (multiply blend: result = 2 * src * dst, src 0.5 = unchanged skin)
+        // Deliberately the 2x multiply (Blend DstColor SrcColor), not plain multiply (DstColor Zero): the factor f = ink / skin
+        // can be up to 2, so ink LIGHTER than the skin (white / pastel ink on tan or dark skin) can brighten it. Plain multiply could
+        // only darken. Blending runs on linear framebuffer values in Linear colour space and the shader writes the factor f * 0.5
+        // (not a colour), so 0.5 stays exactly neutral - no sRGB shift. Above 2x the factor clamps (saturate): that is the
+        // "white ink on dark skin" warning in the window.
         Pass
         {
             Blend DstColor SrcColor

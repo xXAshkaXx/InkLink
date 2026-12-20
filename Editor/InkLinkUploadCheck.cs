@@ -45,7 +45,7 @@ namespace InkLink
                 {
                     var avatar = body.GetComponentInParent<Animator>();
                     if (!avatar) continue;
-                    using (var baker = new InkLinkBaker(avatar, body, project.materialSlot, (project.extraSlots ?? new List<int>()).ToArray()))
+                    using (var baker = new InkLinkBaker(avatar, body, project.materialSlot, (project.extraSlots ?? new List<int>()).ToArray(), InkLinkBaker.ResolveUvChannel(project)))
                         InkLinkApply.Apply(project, avatar, body, baker);
                 }
                 return true;

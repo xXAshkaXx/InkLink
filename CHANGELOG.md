@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.1 (unreleased)
+- **UV channel** (Body → Skin texture): tattoos follow the UV set the skin texture really uses (UV0-UV3). *Auto* reads Poiyomi's UV setting of that texture; other shaders use UV0. A mesh without the chosen UV set falls back to UV0 with a warning.
+- **Less VRAM while editing**: the bake keeps 2 full-size textures instead of 4 (about 130 MB less at 4K); the same bone mask isn't uploaded again for every tattoo.
+- **VRCFury**: menu toggles need VRCFury 1.1064.0 or newer (the first version with all the API InkLink uses). If linking the tattoo layer to the body's blendshapes fails, the InkLink window now says so (not only the console).
+- **Works outside Packages/**: InkLink's own textures are found by GUID, so it also works when imported into Assets/ (e.g. from a .unitypackage).
+- Tattoo layer shader: documented why ink uses the 2x multiply blend (ink lighter than the skin can brighten it; 0.5 is exactly neutral in Linear).
+
 ## 0.10.0 (2026-12-15)
 - **⚡ Optimize on upload** (Quality → Tattoo layer). When you upload, InkLink makes the tattoos cheap on the uploaded copy only; in the scene everything stays split up and editable:
   - all tattoo objects become **one skinned mesh**. A tattoo's menu toggle keeps working (it now hides its part of the mesh with a blendshape).

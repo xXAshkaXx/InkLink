@@ -16,7 +16,7 @@
     "versionDefines": [
         {
             "name": "com.vrcfury.vrcfury",
-            "expression": "1.0.0",
+            "expression": "1.1064.0",
             "define": "INKLINK_VRCFURY"
         },
         {
